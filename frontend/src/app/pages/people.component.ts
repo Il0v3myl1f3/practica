@@ -1,6 +1,5 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { Store } from '../core/store';
 import { ToastService, errorText } from '../core/toast.service';
@@ -8,22 +7,20 @@ import { COL, EMAIL_RE, downloadCsv, findColumn, parseCsv } from '../core/csv';
 import { plural } from '../core/format';
 import { DiscordDirectory, DiscordMember, Recipient, RecipientUpsert, TelegramContact } from '../core/models';
 import { IconComponent } from '../shared/icon.component';
+import { ChannelLinkComponent } from './channel-link.component';
 import { PagerComponent, pageOf } from '../shared/pager.component';
 import { SelectComponent, SelectOption } from '../shared/select.component';
 import {
-  Check,
   ChevronDown,
   Download,
   Ellipsis,
   Pencil,
   Plug,
   Plus,
-  RotateCcw,
   Search,
   Send,
   Trash2,
   Upload,
-  X,
 } from '../shared/icons';
 
 const PAGE = 10;
@@ -47,7 +44,7 @@ type EditTarget = { scope: 'people'; id: number | null } | { scope: 'staged'; ke
 @Component({
   selector: 'app-people',
   standalone: true,
-  imports: [FormsModule, IconComponent, SelectComponent, PagerComponent],
+  imports: [FormsModule, IconComponent, SelectComponent, PagerComponent, ChannelLinkComponent],
   template: `
     @if (staged() !== null) {
       <!-- Verificarea importului: randurile citite din fisier, editabile inainte de a fi scrise. -->
@@ -119,10 +116,10 @@ type EditTarget = { scope: 'people'; id: number | null } | { scope: 'staged'; ke
               </button>
               @if (openMenu() === 'channel') {
                 <div class="menu">
-                  <button type="button" class="menu-item" (click)="openMenu.set(null); openTelegram()">
+                  <button type="button" class="menu-item" (click)="openMenu.set(null); linkChannel.set('TELEGRAM')">
                     <app-icon [icon]="I.Send" [size]="15" />Conectează Telegram
                   </button>
-                  <button type="button" class="menu-item" (click)="openMenu.set(null); openDiscord()">
+                  <button type="button" class="menu-item" (click)="openMenu.set(null); linkChannel.set('DISCORD')">
                     <app-icon [icon]="I.Send" [size]="15" />Conectează Discord
                   </button>
                 </div>
@@ -270,182 +267,8 @@ type EditTarget = { scope: 'people'; id: number | null } | { scope: 'staged'; ke
       </div>
     }
 
-    @if (telegramOpen()) {
-      <!-- Conectarea chat-urilor: un bot nu poate scrie primul, deci chat ID-ul vine
-           din mesajul trimis de om botului. -->
-      <div class="backdrop" (click)="closeTelegram($event)">
-        <div class="modal tg" (click)="$event.stopPropagation()">
-          <h3>Conectează Telegram</h3>
-          <p class="modal-sub">
-            Un bot nu poate scrie primul. Fiecare persoană deschide botul, apasă <b>Start</b>, și abia
-            apoi apare aici — cu chat ID-ul ei, pe care îl legi la destinatarul potrivit.
-          </p>
-
-          @if (botLink()) {
-            <p class="tg-link">
-              Linkul de trimis oamenilor:
-              <a [href]="botLink()" target="_blank" rel="noopener">{{ botLink() }}</a>
-            </p>
-          }
-
-          @if (tgError()) {
-            <div class="alert">{{ tgError() }}</div>
-          }
-
-          @if (tgLoading()) {
-            <div class="empty">Se citesc contactele botului…</div>
-          } @else if (!tgError()) {
-            <div class="tg-list">
-              @for (c of contacts(); track c.chatId) {
-                <div class="tg-row">
-                  <span class="tg-who">
-                    <span class="cell-strong">{{ c.name }}</span>
-                    <span class="cell-muted">{{ c.username ? '@' + c.username + ' · ' : '' }}{{ c.chatId }}</span>
-                  </span>
-                  @if (c.recipientId && editingChat() !== c.chatId) {
-                    <span class="tg-done">
-                      <app-icon [icon]="I.Check" [size]="14" />{{ c.recipientName }}
-                    </span>
-                    <button type="button" class="icon-btn" title="Schimbă destinatarul" (click)="startRelinkTelegram(c)">
-                      <app-icon [icon]="I.Pencil" [size]="14" />
-                    </button>
-                    <button type="button" class="icon-btn" title="Dezleagă" (click)="unlinkTelegram(c)">
-                      <app-icon [icon]="I.X" [size]="14" />
-                    </button>
-                  } @else {
-                    <select
-                      class="input"
-                      [ngModel]="pick()[c.chatId] ?? ''"
-                      (ngModelChange)="choose(c.chatId, $event)"
-                    >
-                      <option value="">Alege destinatarul…</option>
-                      @for (p of store.recipients(); track p.id) {
-                        <option [value]="p.id">{{ p.name }} — {{ p.email }}</option>
-                      }
-                    </select>
-                    <button
-                      type="button"
-                      class="btn btn-primary sm"
-                      [disabled]="!pick()[c.chatId] || linking() === c.chatId"
-                      (click)="c.recipientId ? relinkTelegram(c) : linkContact(c)"
-                    >
-                      Leagă
-                    </button>
-                    @if (c.recipientId) {
-                      <button type="button" class="btn btn-ghost sm" (click)="editingChat.set(null)">Anulează</button>
-                    }
-                  }
-                </div>
-              } @empty {
-                <div class="empty">Nimeni nu i-a scris botului încă.</div>
-              }
-            </div>
-          }
-
-          <p class="hint">
-            Telegram ține mesajele neconfirmate circa 24 de ore. Dacă o persoană nu mai apare în listă,
-            roagă-o să scrie din nou botului.
-          </p>
-
-          <div class="modal-actions">
-            <button type="button" class="btn btn-ghost" (click)="loadTelegram()">
-              <app-icon [icon]="I.RotateCcw" [size]="15" />Reîncarcă
-            </button>
-            <span class="grow"></span>
-            <button type="button" class="btn btn-ghost" (click)="telegramOpen.set(false)">Închide</button>
-          </div>
-        </div>
-      </div>
-    }
-
-    @if (discordOpen()) {
-      <!-- Structura si clasele CSS (tg-*) sunt cele de la modalul Telegram de mai sus. -->
-      <div class="backdrop" (click)="closeDiscord($event)">
-        <div class="modal tg" (click)="$event.stopPropagation()">
-          <h3>Conectează Discord</h3>
-          <p class="modal-sub">
-            Botul listează membrii serverului. Alege destinatarul pentru fiecare membru și apasă
-            <b>Leagă</b>.
-          </p>
-
-          @if (guildName()) {
-            <p class="tg-link">Server: <b>{{ guildName() }}</b></p>
-          }
-          @if (inviteUrl()) {
-            <p class="tg-link">
-              Linkul de invitare pe server:
-              <a [href]="inviteUrl()" target="_blank" rel="noopener">{{ inviteUrl() }}</a>
-            </p>
-          }
-
-          @if (dcError()) {
-            <div class="alert">{{ dcError() }}</div>
-          }
-
-          @if (dcLoading()) {
-            <div class="empty">Se citesc membrii serverului…</div>
-          } @else if (!dcError()) {
-            <div class="tg-list">
-              @for (m of members(); track m.userId) {
-                <div class="tg-row">
-                  <span class="tg-who">
-                    <span class="cell-strong">{{ m.name }}</span>
-                    <span class="cell-muted">{{ m.username ? '@' + m.username + ' · ' : '' }}{{ m.userId }}</span>
-                  </span>
-                  @if (m.recipientId && editingMember() !== m.userId) {
-                    <span class="tg-done">
-                      <app-icon [icon]="I.Check" [size]="14" />{{ m.recipientName }}
-                    </span>
-                    <button type="button" class="icon-btn" title="Schimbă destinatarul" (click)="startRelinkDiscord(m)">
-                      <app-icon [icon]="I.Pencil" [size]="14" />
-                    </button>
-                    <button type="button" class="icon-btn" title="Dezleagă" (click)="unlinkDiscord(m)">
-                      <app-icon [icon]="I.X" [size]="14" />
-                    </button>
-                  } @else {
-                    <select
-                      class="input"
-                      [ngModel]="dcPick()[m.userId] ?? ''"
-                      (ngModelChange)="chooseDiscord(m.userId, $event)"
-                    >
-                      <option value="">Alege destinatarul…</option>
-                      @for (p of store.recipients(); track p.id) {
-                        <option [value]="p.id">{{ p.name }} — {{ p.email }}</option>
-                      }
-                    </select>
-                    <button
-                      type="button"
-                      class="btn btn-primary sm"
-                      [disabled]="!dcPick()[m.userId] || dcLinking() === m.userId"
-                      (click)="m.recipientId ? relinkDiscord(m) : linkDiscordMember(m)"
-                    >
-                      Leagă
-                    </button>
-                    @if (m.recipientId) {
-                      <button type="button" class="btn btn-ghost sm" (click)="editingMember.set(null)">Anulează</button>
-                    }
-                  }
-                </div>
-              } @empty {
-                <div class="empty">Niciun membru pe server încă.</div>
-              }
-            </div>
-          }
-
-          <p class="hint">
-            Botul poate trimite mesaje private doar cuiva care e pe același server cu el și nu a
-            dezactivat DM-urile de la membrii serverului.
-          </p>
-
-          <div class="modal-actions">
-            <button type="button" class="btn btn-ghost" (click)="loadDiscord()">
-              <app-icon [icon]="I.RotateCcw" [size]="15" />Reîncarcă
-            </button>
-            <span class="grow"></span>
-            <button type="button" class="btn btn-ghost" (click)="discordOpen.set(false)">Închide</button>
-          </div>
-        </div>
-      </div>
+    @if (linkChannel(); as ch) {
+      <app-channel-link [channel]="ch" (closed)="linkChannel.set(null)" />
     }
 
     @if (toDelete(); as d) {
@@ -544,30 +367,6 @@ type EditTarget = { scope: 'people'; id: number | null } | { scope: 'staged'; ke
       .hint { margin: -6px 0 0; font-size: 12px; color: var(--muted); }
       .notes { margin-top: 4px; }
       .note { font-size: 13px; color: var(--warn-ink); }
-
-      .modal.tg { max-width: 620px; display: flex; flex-direction: column; gap: 12px; }
-      .tg-link { margin: 0; font-size: 13px; }
-      .tg-link a { color: var(--brand-ink); }
-      .tg-list { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; }
-      .tg-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 10px 2px;
-        border-bottom: 1px solid var(--line);
-      }
-      .tg-row:last-child { border-bottom: 0; }
-      .tg-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-      .tg-who > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .tg-row select { flex: 0 1 230px; min-width: 0; }
-      .tg-done {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 13px;
-        font-weight: 600;
-        color: var(--ok-ink);
-      }
     `,
   ],
 })
@@ -587,11 +386,8 @@ export class PeopleComponent {
     Pencil,
     ChevronDown,
     Send,
-    Check,
-    RotateCcw,
     Plug,
     Ellipsis,
-    X,
   };
 
   readonly q = signal('');
@@ -613,30 +409,8 @@ export class PeopleComponent {
   readonly staged = signal<Staged[] | null>(null);
   readonly stagedNotes = signal<string[]>([]);
 
-  // --- conectarea chat-urilor de Telegram
-  readonly telegramOpen = signal(false);
-  readonly tgLoading = signal(false);
-  readonly tgError = signal('');
-  readonly contacts = signal<TelegramContact[]>([]);
-  readonly botUsername = signal<string | null>(null);
-  /** chatId -> id-ul destinatarului ales în select, cât timp nu s-a apăsat Leagă. */
-  readonly pick = signal<Record<string, string>>({});
-  readonly linking = signal<string | null>(null);
-  /** chatId-ul aflat in modul "schimbă destinatarul" - readus la select in loc de bifa verde. */
-  readonly editingChat = signal<string | null>(null);
-
-  // --- conectarea membrilor de Discord
-  readonly discordOpen = signal(false);
-  readonly dcLoading = signal(false);
-  readonly dcError = signal('');
-  readonly members = signal<DiscordMember[]>([]);
-  readonly guildName = signal<string | null>(null);
-  readonly inviteUrl = signal<string | null>(null);
-  /** userId -> id-ul destinatarului ales în select, cât timp nu s-a apăsat Leagă. */
-  readonly dcPick = signal<Record<string, string>>({});
-  readonly dcLinking = signal<string | null>(null);
-  /** userId-ul aflat in modul "schimbă destinatarul" - readus la select in loc de bifa verde. */
-  readonly editingMember = signal<string | null>(null);
+  /** Dialogul de legare deschis: chat-uri Telegram sau membri Discord. */
+  readonly linkChannel = signal<'TELEGRAM' | 'DISCORD' | null>(null);
 
   constructor() {
     this.store.loadRecipients();
@@ -784,24 +558,19 @@ export class PeopleComponent {
       if (clash) {
         return this.editError.set('Un alt destinatar are deja acest email.');
       }
-      // Acelasi chat Telegram la doi oameni ar duce mesajul de doua ori la unul.
-      const chatId = f.telegramChatId?.trim() ?? '';
-      if (chatId) {
-        const taken = this.store.recipients().find(p => p.telegramChatId?.trim() === chatId);
-        const takenInFile = (this.staged() ?? []).find(s => s.key !== target.key && s.telegramChatId?.trim() === chatId);
-        const owner = taken?.name ?? (takenInFile ? `${takenInFile.firstName} ${takenInFile.lastName}`.trim() : '');
+      // Aceeasi adresa Telegram/Discord la doi oameni ar duce mesajul de doua ori la unul.
+      const addresses = [
+        ['telegramChatId', 'Chat ID-ul'],
+        ['discordUserId', 'Discord user ID-ul'],
+      ] as const;
+      for (const [field, label] of addresses) {
+        const id = f[field]?.trim() ?? '';
+        if (!id) continue;
+        const taken = this.store.recipients().find(p => p[field]?.trim() === id);
+        const inFile = (this.staged() ?? []).find(x => x.key !== target.key && x[field]?.trim() === id);
+        const owner = taken?.name ?? (inFile ? `${inFile.firstName} ${inFile.lastName}`.trim() : '');
         if (owner) {
-          return this.editError.set(`Chat ID-ul ${chatId} e deja legat la ${owner}.`);
-        }
-      }
-      // Acelasi userId Discord la doi oameni ar duce mesajul de doua ori la unul.
-      const discordId = f.discordUserId?.trim() ?? '';
-      if (discordId) {
-        const taken = this.store.recipients().find(p => p.discordUserId?.trim() === discordId);
-        const takenInFile = (this.staged() ?? []).find(s => s.key !== target.key && s.discordUserId?.trim() === discordId);
-        const owner = taken?.name ?? (takenInFile ? `${takenInFile.firstName} ${takenInFile.lastName}`.trim() : '');
-        if (owner) {
-          return this.editError.set(`Discord user ID-ul ${discordId} e deja legat la ${owner}.`);
+          return this.editError.set(`${label} ${id} e deja legat la ${owner}.`);
         }
       }
       this.staged.set((this.staged() ?? []).map(s => (s.key === target.key ? { ...s, ...f, key: s.key } : s)));
@@ -839,252 +608,10 @@ export class PeopleComponent {
     });
   }
 
-  // ------------------------------------------------------------ Telegram
-
-  botLink = computed(() => (this.botUsername() ? `https://t.me/${this.botUsername()}` : ''));
-
-  openTelegram(): void {
-    this.telegramOpen.set(true);
-    this.pick.set({});
-    this.loadTelegram();
-  }
-
-  closeTelegram(e: Event): void {
-    if (e.target === e.currentTarget) this.telegramOpen.set(false);
-  }
-
-  loadTelegram(): void {
-    this.tgLoading.set(true);
-    this.tgError.set('');
-    this.api.telegramContacts().subscribe({
-      next: d => {
-        this.botUsername.set(d.botUsername);
-        this.contacts.set(d.contacts ?? []);
-        this.tgLoading.set(false);
-      },
-      error: e => {
-        this.contacts.set([]);
-        this.tgError.set(errorText(e, 'Contactele botului nu au putut fi citite.'));
-        this.tgLoading.set(false);
-      },
-    });
-  }
-
-  choose(chatId: string, recipientId: string): void {
-    this.pick.set({ ...this.pick(), [chatId]: recipientId });
-  }
-
-  linkContact(c: TelegramContact): void {
-    const recipientId = Number(this.pick()[c.chatId]);
-    if (!recipientId) return;
-    this.linking.set(c.chatId);
-    this.api.linkTelegram(c.chatId, recipientId).subscribe({
-      next: () => {
-        this.linking.set(null);
-        this.store.loadRecipients();
-        // Reîncărcăm lista, ca rândul să apară imediat ca legat.
-        this.loadTelegram();
-        this.toast.show('Chat Telegram legat.');
-      },
-      error: e => {
-        this.linking.set(null);
-        this.tgError.set(errorText(e, 'Legarea nu a reușit.'));
-      },
-    });
-  }
-
-  /** Reia un chat deja legat, cu selectul readus la vedere in locul bifei verzi. */
-  startRelinkTelegram(c: TelegramContact): void {
-    this.pick.set({ ...this.pick(), [c.chatId]: c.recipientId ? String(c.recipientId) : '' });
-    this.editingChat.set(c.chatId);
-  }
-
-  /**
-   * Chat-ul e deja legat la alt destinatar (cel curent) - link() refuza un chat
-   * deja legat, asa ca scoatem intai vechea legatura, apoi legam noul destinatar.
-   */
-  relinkTelegram(c: TelegramContact): void {
-    const newId = Number(this.pick()[c.chatId]);
-    if (!newId) return;
-    this.linking.set(c.chatId);
-    const finish = () => {
-      this.api.linkTelegram(c.chatId, newId).subscribe({
-        next: () => {
-          this.linking.set(null);
-          this.editingChat.set(null);
-          this.store.loadRecipients();
-          this.loadTelegram();
-          this.toast.show('Chat Telegram legat.');
-        },
-        error: e => {
-          this.linking.set(null);
-          this.tgError.set(errorText(e, 'Legarea nu a reușit.'));
-        },
-      });
-    };
-    if (c.recipientId && c.recipientId !== newId) {
-      const unlink$ = this.unlinkChannel(c.recipientId, 'telegramChatId');
-      if (unlink$) {
-        unlink$.subscribe({ next: finish, error: finish });
-        return;
-      }
-    }
-    finish();
-  }
-
-  /** Scoate legatura Telegram a destinatarului curent, ca chat-ul sa ramana liber. */
-  unlinkTelegram(c: TelegramContact): void {
-    if (!c.recipientId) return;
-    const unlink$ = this.unlinkChannel(c.recipientId, 'telegramChatId');
-    if (!unlink$) return;
-    this.linking.set(c.chatId);
-    unlink$.subscribe({
-      next: () => {
-        this.linking.set(null);
-        this.editingChat.set(null);
-        this.store.loadRecipients();
-        this.loadTelegram();
-        this.toast.show('Legătura Telegram a fost scoasă.');
-      },
-      error: e => {
-        this.linking.set(null);
-        this.tgError.set(errorText(e, 'Dezlegarea nu a reușit.'));
-      },
-    });
-  }
-
-  // ------------------------------------------------------------- Discord
-
-  openDiscord(): void {
-    this.discordOpen.set(true);
-    this.dcPick.set({});
-    this.loadDiscord();
-  }
-
-  closeDiscord(e: Event): void {
-    if (e.target === e.currentTarget) this.discordOpen.set(false);
-  }
-
-  loadDiscord(): void {
-    this.dcLoading.set(true);
-    this.dcError.set('');
-    this.api.discordMembers().subscribe({
-      next: (d: DiscordDirectory) => {
-        this.guildName.set(d.guildName);
-        this.inviteUrl.set(d.inviteUrl);
-        this.members.set(d.members ?? []);
-        this.dcLoading.set(false);
-      },
-      error: e => {
-        this.members.set([]);
-        this.dcError.set(errorText(e, 'Membrii serverului nu au putut fi citiți.'));
-        this.dcLoading.set(false);
-      },
-    });
-  }
-
-  chooseDiscord(userId: string, recipientId: string): void {
-    this.dcPick.set({ ...this.dcPick(), [userId]: recipientId });
-  }
-
-  linkDiscordMember(m: DiscordMember): void {
-    const recipientId = Number(this.dcPick()[m.userId]);
-    if (!recipientId) return;
-    this.dcLinking.set(m.userId);
-    this.api.linkDiscord(m.userId, recipientId).subscribe({
-      next: () => {
-        this.dcLinking.set(null);
-        this.store.loadRecipients();
-        // Reîncărcăm lista, ca rândul să apară imediat ca legat.
-        this.loadDiscord();
-        this.toast.show('Cont Discord legat.');
-      },
-      error: e => {
-        this.dcLinking.set(null);
-        this.dcError.set(errorText(e, 'Legarea nu a reușit.'));
-      },
-    });
-  }
-
-  /** Reia un cont deja legat, cu selectul readus la vedere in locul bifei verzi. */
-  startRelinkDiscord(m: DiscordMember): void {
-    this.dcPick.set({ ...this.dcPick(), [m.userId]: m.recipientId ? String(m.recipientId) : '' });
-    this.editingMember.set(m.userId);
-  }
-
-  /** Acelasi motiv ca relinkTelegram: scoatem vechea legatura inainte de a lega alt destinatar. */
-  relinkDiscord(m: DiscordMember): void {
-    const newId = Number(this.dcPick()[m.userId]);
-    if (!newId) return;
-    this.dcLinking.set(m.userId);
-    const finish = () => {
-      this.api.linkDiscord(m.userId, newId).subscribe({
-        next: () => {
-          this.dcLinking.set(null);
-          this.editingMember.set(null);
-          this.store.loadRecipients();
-          this.loadDiscord();
-          this.toast.show('Cont Discord legat.');
-        },
-        error: e => {
-          this.dcLinking.set(null);
-          this.dcError.set(errorText(e, 'Legarea nu a reușit.'));
-        },
-      });
-    };
-    if (m.recipientId && m.recipientId !== newId) {
-      const unlink$ = this.unlinkChannel(m.recipientId, 'discordUserId');
-      if (unlink$) {
-        unlink$.subscribe({ next: finish, error: finish });
-        return;
-      }
-    }
-    finish();
-  }
-
-  /** Scoate legatura Discord a destinatarului curent, ca contul sa ramana liber. */
-  unlinkDiscord(m: DiscordMember): void {
-    if (!m.recipientId) return;
-    const unlink$ = this.unlinkChannel(m.recipientId, 'discordUserId');
-    if (!unlink$) return;
-    this.dcLinking.set(m.userId);
-    unlink$.subscribe({
-      next: () => {
-        this.dcLinking.set(null);
-        this.editingMember.set(null);
-        this.store.loadRecipients();
-        this.loadDiscord();
-        this.toast.show('Legătura Discord a fost scoasă.');
-      },
-      error: e => {
-        this.dcLinking.set(null);
-        this.dcError.set(errorText(e, 'Dezlegarea nu a reușit.'));
-      },
-    });
-  }
-
-  /**
-   * Goleste un singur canal al unui destinatar existent, ca adresa lui sa poata
-   * fi reasignata altcuiva - updateRecipient rescrie toate canalele din payload,
-   * asa ca pornim de la destinatarul curent si golim doar campul cerut.
-   */
-  private unlinkChannel(recipientId: number, field: 'telegramChatId' | 'discordUserId'): Observable<Recipient> | null {
-    const r = this.store.recipients().find(p => p.id === recipientId);
-    if (!r) return null;
-    return this.api.updateRecipient(recipientId, {
-      firstName: r.firstName,
-      lastName: r.lastName,
-      email: r.email,
-      group: r.group,
-      telegramChatId: field === 'telegramChatId' ? '' : (r.telegramChatId ?? ''),
-      discordUserId: field === 'discordUserId' ? '' : (r.discordUserId ?? ''),
-    });
-  }
-
   // ---------------------------------------------------------------- CSV
 
   /**
-   * `telegram` si `telefon` sunt adresele reale ale canalelor: fara ele, un
+   * `telegram` si `discord` sunt adresele reale ale canalelor: fara ele, un
    * export urmat de un import ar pierde tot ce nu e email. `canale` e doar
    * pentru citit in Excel — la import se ignora, fiindca se deduce din adrese.
    */
@@ -1248,11 +775,9 @@ export class PeopleComponent {
    */
   private stageDrafts(drafts: Draft[], notes: string[], contacts: TelegramContact[], members: DiscordMember[]): void {
     const taken = new Map<string, string>();
-    for (const p of this.store.recipients()) {
-      if (p.telegramChatId?.trim()) taken.set(p.telegramChatId.trim(), p.name);
-    }
     const takenDiscord = new Map<string, string>();
     for (const p of this.store.recipients()) {
+      if (p.telegramChatId?.trim()) taken.set(p.telegramChatId.trim(), p.name);
       if (p.discordUserId?.trim()) takenDiscord.set(p.discordUserId.trim(), p.name);
     }
 
@@ -1261,7 +786,7 @@ export class PeopleComponent {
       const who = `${row.firstName} ${row.lastName}`.trim();
 
       let telegramChatId = '';
-      const chatId = resolveChatId(rawTg, contacts);
+      const chatId = resolveId(rawTg, contacts.map(c => ({ ...c, id: c.chatId })));
       if (rawTg && !chatId) {
         dropped.push(`Linia ${row.key}: „${rawTg}" nu se regăsește în contactele botului`);
       } else if (chatId && taken.has(chatId)) {
@@ -1272,7 +797,7 @@ export class PeopleComponent {
       }
 
       let discordUserId = '';
-      const discordId = resolveDiscordId(rawDiscord, members);
+      const discordId = resolveId(rawDiscord, members.map(m => ({ ...m, id: m.userId })));
       if (rawDiscord && !discordId) {
         dropped.push(`Linia ${row.key}: „${rawDiscord}" nu se regăsește în membrii serverului`);
       } else if (discordId && takenDiscord.has(discordId)) {
@@ -1323,27 +848,17 @@ function blank(): RecipientUpsert {
 }
 
 /**
- * Chat ID-ul numeric se ia ca atare; un `@username` sau un nume se caută în
- * contactele botului. Un nume care apare de două ori acolo e ambiguu, deci se
- * refuză — mai bine o linie fără Telegram decât mesajul la altcineva.
+ * Un ID numeric se ia ca atare; un `@username` sau un nume se caută în
+ * contactele botului (Telegram) sau în membrii serverului (Discord). Un nume
+ * care apare de două ori e ambiguu, deci se refuză — mai bine o linie fără
+ * canal decât mesajul la altcineva.
  */
-function resolveChatId(raw: string, contacts: TelegramContact[]): string {
+function resolveId(raw: string, known: { id: string; name: string; username: string | null }[]): string {
   const value = raw.trim();
   if (!value) return '';
   if (CHAT_ID_RE.test(value)) return value;
   const needle = value.replace(/^@/, '').toLowerCase();
-  const byUsername = contacts.filter(c => c.username?.toLowerCase() === needle);
-  const matches = byUsername.length ? byUsername : contacts.filter(c => c.name.trim().toLowerCase() === needle);
-  return matches.length === 1 ? matches[0].chatId : '';
-}
-
-/** Aceeasi logica ca resolveChatId, dar pe lista membrilor serverului Discord. */
-function resolveDiscordId(raw: string, members: DiscordMember[]): string {
-  const value = raw.trim();
-  if (!value) return '';
-  if (CHAT_ID_RE.test(value)) return value;
-  const needle = value.replace(/^@/, '').toLowerCase();
-  const byUsername = members.filter(m => m.username?.toLowerCase() === needle);
-  const matches = byUsername.length ? byUsername : members.filter(m => m.name.trim().toLowerCase() === needle);
-  return matches.length === 1 ? matches[0].userId : '';
+  const byUsername = known.filter(k => k.username?.toLowerCase() === needle);
+  const matches = byUsername.length ? byUsername : known.filter(k => k.name.trim().toLowerCase() === needle);
+  return matches.length === 1 ? matches[0].id : '';
 }
