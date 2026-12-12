@@ -22,6 +22,10 @@ public final class MessageException extends EntityErrorException {
         return new MessageException(HttpStatus.BAD_REQUEST, "Bifeaza cel putin un destinatar.", "norecipient");
     }
 
+    public static MessageException invalidChannel(String raw) {
+        return new MessageException(HttpStatus.BAD_REQUEST, "Canal necunoscut: " + raw + ".", "invalidchannel");
+    }
+
     /** application.messaging.enabled = false: trimiterile sunt oprite din configurare. */
     public static MessageException sendingDisabled() {
         return new MessageException(HttpStatus.CONFLICT, "Trimiterile sunt oprite din configurare.", "sendingdisabled");

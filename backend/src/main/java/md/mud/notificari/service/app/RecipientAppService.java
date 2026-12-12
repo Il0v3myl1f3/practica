@@ -297,6 +297,9 @@ public class RecipientAppService {
      *
      * Aceeasi adresa nu poate fi a doua persoane: mesajul ar ajunge de doua ori
      * la una si deloc la cealalta.
+     *
+     * ponytail: regula e doar in Java; doua legari simultane ale aceleiasi adrese pot trece
+     * amandoua. Un index unic ar avea nevoie de organization_id pe recipient_channel.
      */
     private Optional<Recipient> addressOwner(Channel channel, String address, Long selfId) {
         return recipientChannels

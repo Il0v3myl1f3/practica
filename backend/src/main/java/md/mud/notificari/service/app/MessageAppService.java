@@ -4,8 +4,10 @@ import static md.mud.notificari.service.app.AppText.blankTo;
 import static md.mud.notificari.service.app.AppText.nullToEmpty;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import md.mud.notificari.config.ApplicationProperties;
@@ -285,9 +287,17 @@ public class MessageAppService {
         return raw
             .stream()
             .filter(s -> s != null && !s.isBlank())
-            .map(s -> Channel.valueOf(s.trim().toUpperCase()))
+            .map(MessageAppService::parseChannel)
             .distinct()
             .toList();
+    }
+
+    private static Channel parseChannel(String raw) {
+        String name = raw.trim().toUpperCase(Locale.ROOT);
+        return Arrays.stream(Channel.values())
+            .filter(c -> c.name().equals(name))
+            .findFirst()
+            .orElseThrow(() -> MessageException.invalidChannel(raw.trim()));
     }
 
     private static MessageView toView(Message m) {
