@@ -93,6 +93,8 @@ export interface MessageDetail {
   summary: MessageView;
   bodyHtml: string;
   recipientNames: string[];
+  templateId: number | null;
+  attachments: AttachmentPayload[];
 }
 
 export interface Overview {
@@ -105,6 +107,7 @@ export interface Overview {
   groupDistribution: Group[];
 }
 
+/** `dataBase64` e un data URL întreg ("data:image/png;base64,..."), bun direct pentru <img src>. */
 export interface AttachmentPayload {
   fileName: string;
   contentType: string;

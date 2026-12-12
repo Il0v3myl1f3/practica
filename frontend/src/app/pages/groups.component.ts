@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../core/api.service';
 import { Store } from '../core/store';
-import { ToastService } from '../core/toast.service';
+import { ToastService, errorText } from '../core/toast.service';
 import { plural } from '../core/format';
 import { Group } from '../core/models';
 import { IconComponent } from '../shared/icon.component';
@@ -149,7 +149,7 @@ export class GroupsComponent {
       this.store.loadGroups();
       this.toast.show(target.id ? 'Grup actualizat.' : 'Grup adăugat.');
     };
-    const fail = (e: unknown) => this.editError.set(errMessage(e));
+    const fail = (e: unknown) => this.editError.set(errorText(e, 'Salvarea nu a reușit.'));
     if (target.id) {
       this.api.updateGroup(target.id, { name }).subscribe({ next: done, error: fail });
     } else {
@@ -170,10 +170,4 @@ export class GroupsComponent {
       },
     });
   }
-}
-
-/** `detail` e textul în română; `message` e doar cheia erorii (vezi ToastService). */
-function errMessage(e: unknown, fallback = 'Salvarea nu a reușit.'): string {
-  const body = (e as { error?: { message?: string; detail?: string } })?.error;
-  return body?.detail ?? body?.message ?? fallback;
 }

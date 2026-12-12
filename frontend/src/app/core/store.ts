@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { ApiService } from './api.service';
-import { AttachmentPayload, Channel, Group, MessageView, Overview, Recipient, Template } from './models';
+import { AttachmentPayload, Channel, ComposePayload, Group, MessageDetail, MessageView, Overview, Recipient, Template } from './models';
 import { ToastService } from './toast.service';
 
 /**
@@ -18,7 +18,6 @@ export class Store {
   readonly sent = signal<MessageView[]>([]);
   readonly drafts = signal<MessageView[]>([]);
   readonly overview = signal<Overview | null>(null);
-  readonly ready = signal(false);
 
   loadAll(): void {
     this.loadRecipients();
@@ -26,7 +25,6 @@ export class Store {
     this.loadTemplates();
     this.loadSent();
     this.loadDrafts();
-    this.ready.set(true);
   }
 
   loadRecipients(): void {
@@ -64,12 +62,14 @@ export class Store {
  */
 @Injectable({ providedIn: 'root' })
 export class ComposeStore {
+  private store = inject(Store);
+
   readonly subject = signal('');
   readonly bodyHtml = signal('');
   readonly channels = signal<Channel[]>(['EMAIL']);
   readonly templateId = signal<number | null>(null);
   readonly templateName = signal('');
-  readonly attachments = signal<(AttachmentPayload & { url: string })[]>([]);
+  readonly attachments = signal<AttachmentPayload[]>([]);
   readonly selected = signal<number[]>([]);
   readonly overrides = signal<Record<number, Channel[]>>({});
   /** 'block' = trimiterea e oprita pana la rezolvare; 'fallback' = doar canalele disponibile. */
@@ -87,6 +87,28 @@ export class ComposeStore {
     this.overrides.set({});
     this.conflictMode.set('block');
     this.draftId.set(null);
+  }
+
+  /** Reia un mesaj salvat (ciornă sau retrimitere), cu tot cu imagini și șablon. */
+  loadFrom(d: MessageDetail, draftId: number | null): void {
+    this.reset();
+    this.subject.set(d.summary.subject);
+    this.bodyHtml.set(d.bodyHtml);
+    this.channels.set(d.summary.channels.length ? d.summary.channels : ['EMAIL']);
+    this.attachments.set(d.attachments);
+    this.templateId.set(d.templateId);
+    this.templateName.set(this.store.templates().find(t => t.id === d.templateId)?.name ?? '');
+    this.draftId.set(draftId);
+  }
+
+  payload(): ComposePayload {
+    return {
+      subject: this.subject(),
+      bodyHtml: this.bodyHtml(),
+      channels: this.channels(),
+      templateId: this.templateId(),
+      attachments: this.attachments(),
+    };
   }
 
   clearResolutions(): void {

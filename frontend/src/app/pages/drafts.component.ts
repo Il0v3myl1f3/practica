@@ -95,11 +95,7 @@ export class DraftsComponent {
     // Lista de ciorne nu aduce si continutul; il luam din detaliu inainte de a intra in editor.
     this.api.message(d.id).subscribe({
       next: full => {
-        this.compose.reset();
-        this.compose.subject.set(d.subject);
-        this.compose.bodyHtml.set(full.bodyHtml);
-        this.compose.channels.set(d.channels.length ? d.channels : ['EMAIL']);
-        this.compose.draftId.set(d.id);
+        this.compose.loadFrom(full, d.id);
         this.router.navigate(['/mesaj/compune']);
       },
       error: e => this.toast.error(e),

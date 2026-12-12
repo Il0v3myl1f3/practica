@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -111,7 +112,21 @@ public class MessageAppService {
             .distinct()
             .sorted()
             .toList();
-        return new MessageDetail(toView(m, attachments.countByMessageId(m.getId())), m.getBodyHtml(), names);
+        List<AttachmentPayload> files = m
+            .getAttachmentses()
+            .stream()
+            .sorted(Comparator.comparing(MessageAttachment::getId))
+            // Ca data URL, exact cum le trimite frontendul: <img src> direct, iar decode() il accepta inapoi.
+            .map(a ->
+                new AttachmentPayload(
+                    a.getFileName(),
+                    a.getContentType(),
+                    "data:" + a.getContentType() + ";base64," + Base64.getEncoder().encodeToString(a.getFile())
+                )
+            )
+            .toList();
+        Long templateId = m.getTemplate() == null ? null : m.getTemplate().getId();
+        return new MessageDetail(toView(m, files.size()), m.getBodyHtml(), names, templateId, files);
     }
 
     @Transactional(readOnly = true)
@@ -135,8 +150,17 @@ public class MessageAppService {
         return toView(m, m.getAttachmentses().size());
     }
 
+    /** Ciorna se inlocuieste intreaga (canale si imagini incluse), deci primeste un id nou. */
+    public MessageView updateDraft(Long id, ComposePayload in) {
+        deleteDraft(id);
+        return saveDraft(in);
+    }
+
     public void deleteDraft(Long id) {
-        Message m = messages.findByIdAndOrganizationId(id, orgId()).orElseThrow(() -> MessageException.notFound(id));
+        Message m = messages
+            .findByIdAndOrganizationId(id, orgId())
+            .filter(x -> x.getStatus() == MessageStatus.DRAFT)
+            .orElseThrow(() -> MessageException.notFound(id));
         messageChannels.deleteAll(m.getChannelses());
         attachments.deleteAll(m.getAttachmentses());
         messages.delete(m);
