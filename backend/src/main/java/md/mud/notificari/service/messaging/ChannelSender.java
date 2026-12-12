@@ -8,7 +8,7 @@ import md.mud.notificari.domain.enumeration.Channel;
  * face din configuratie, la pornire, de catre {@link ChannelSenderRegistry}.
  *
  * Un client real de Telegram sau Discord inseamna o clasa noua care implementeaza
- * interfata asta plus doua linii in yaml. Nimic din AppService sau din dispecer
+ * interfata asta plus doua linii in yaml. Nimic din MessageAppService sau din dispecer
  * nu trebuie atins.
  */
 public interface ChannelSender {

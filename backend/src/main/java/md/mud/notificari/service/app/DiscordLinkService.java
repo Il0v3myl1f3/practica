@@ -1,16 +1,12 @@
 package md.mud.notificari.service.app;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
-import md.mud.notificari.domain.Recipient;
 import md.mud.notificari.domain.RecipientChannel;
 import md.mud.notificari.domain.enumeration.Channel;
 import md.mud.notificari.errors.RecipientException;
-import md.mud.notificari.repository.app.AppRecipientChannelRepository;
-import md.mud.notificari.repository.app.AppRecipientRepository;
 import md.mud.notificari.service.app.AppDtos.DiscordDirectory;
 import md.mud.notificari.service.app.AppDtos.DiscordLink;
 import md.mud.notificari.service.app.AppDtos.DiscordMember;
@@ -37,22 +33,16 @@ public class DiscordLinkService {
     private static final String PROVIDER = "discord-bot";
     private static final Pattern USER_ID = Pattern.compile("^\\d{17,20}$");
 
-    private final TenantService tenant;
-    private final AppRecipientRepository recipients;
-    private final AppRecipientChannelRepository channels;
+    private final RecipientAppService recipientApp;
     private final DiscordClient client;
     private final ChannelSenderRegistry registry;
 
     public DiscordLinkService(
-        TenantService tenant,
-        AppRecipientRepository recipients,
-        AppRecipientChannelRepository channels,
+        RecipientAppService recipientApp,
         DiscordClient client,
         ChannelSenderRegistry registry
     ) {
-        this.tenant = tenant;
-        this.recipients = recipients;
-        this.channels = channels;
+        this.recipientApp = recipientApp;
         this.client = client;
         this.registry = registry;
     }
@@ -63,8 +53,7 @@ public class DiscordLinkService {
         if (client.guildId().isBlank()) {
             throw RecipientException.discordGuildMissing();
         }
-        Long orgId = tenant.currentOrganization().getId();
-        Map<String, RecipientChannel> linked = linkedByAddress(orgId);
+        Map<String, RecipientChannel> linked = recipientApp.linkedAddresses(Channel.DISCORD);
 
         DiscordResponses.User bot;
         String guildName;
@@ -86,32 +75,13 @@ public class DiscordLinkService {
         return new DiscordDirectory(guildName, inviteUrl, members(members, linked));
     }
 
-    @Transactional
     public void link(DiscordLink request) {
         requireActiveProvider();
         String userId = request.userId() == null ? "" : request.userId().trim();
         if (!USER_ID.matcher(userId).matches()) {
             throw RecipientException.invalidDiscordId();
         }
-        Long orgId = tenant.currentOrganization().getId();
-        Recipient recipient = recipients
-            .findByIdAndOrganizationId(request.recipientId(), orgId)
-            .orElseThrow(() -> RecipientException.notFound(request.recipientId()));
-
-        RecipientChannel existing = linkedByAddress(orgId).get(userId);
-        if (existing != null && !existing.getRecipient().getId().equals(recipient.getId())) {
-            throw RecipientException.discordIdAlreadyLinked(fullName(existing.getRecipient()));
-        }
-
-        RecipientChannel row = channels
-            .findByRecipientId(recipient.getId())
-            .stream()
-            .filter(c -> c.getChannel() == Channel.DISCORD)
-            .findFirst()
-            .orElseGet(() -> new RecipientChannel().channel(Channel.DISCORD).recipient(recipient));
-        // verified = true: user id-ul nu e o ghicitoare, vine din lista membrilor serverului (sau e verificat manual de admin).
-        channels.save(row.address(userId).active(true).verified(true));
-        LOG.debug("User Discord {} legat la destinatarul {}", userId, recipient.getId());
+        recipientApp.linkAddress(Channel.DISCORD, userId, request.recipientId());
     }
 
     /**
@@ -123,16 +93,6 @@ public class DiscordLinkService {
         if (!PROVIDER.equals(active)) {
             throw RecipientException.discordNotActive(active);
         }
-    }
-
-    private Map<String, RecipientChannel> linkedByAddress(Long orgId) {
-        Map<String, RecipientChannel> byAddress = new HashMap<>();
-        for (RecipientChannel row : channels.findAllForOrganizationAndChannel(orgId, Channel.DISCORD)) {
-            if (row.getAddress() != null && !row.getAddress().isBlank()) {
-                byAddress.put(row.getAddress().trim(), row);
-            }
-        }
-        return byAddress;
     }
 
     private static List<DiscordMember> members(List<DiscordResponses.Member> members, Map<String, RecipientChannel> linked) {
@@ -154,15 +114,10 @@ public class DiscordLinkService {
                     name,
                     member.user().username(),
                     existing == null ? null : existing.getRecipient().getId(),
-                    existing == null ? null : fullName(existing.getRecipient())
+                    existing == null ? null : RecipientAppService.fullName(existing.getRecipient())
                 )
             );
         }
         return out;
-    }
-
-    private static String fullName(Recipient r) {
-        String name = ((r.getFirstName() == null ? "" : r.getFirstName()) + " " + (r.getLastName() == null ? "" : r.getLastName())).trim();
-        return name.isEmpty() ? r.getEmail() : name;
     }
 }
