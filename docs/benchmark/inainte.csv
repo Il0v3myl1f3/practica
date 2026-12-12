@@ -1,0 +1,11 @@
+scenariu,ms_median,ms_p95,sql_per_request
+import_1000,41042.5,41042.5,14316.0
+send_1000,1166.3,1308.4,3050.2
+GET overview,160.5,190.1,10.0
+GET recipients,23.7,29.5,3.0
+GET groups,22.5,25.5,4.0
+GET templates,30.2,32.5,3.0
+GET messages,129.1,153.3,3.0
+GET drafts,38.6,47.6,3.0
+GET message detail,33.6,39.1,4.0
+GET message status,17.6,21.9,4.0
