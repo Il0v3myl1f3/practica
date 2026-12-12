@@ -1,7 +1,9 @@
 package md.mud.notificari.repository.app;
 
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import md.mud.notificari.domain.MessageRecipient;
 import md.mud.notificari.domain.enumeration.Channel;
@@ -107,9 +109,17 @@ public interface AppMessageRecipientRepository extends JpaRepository<MessageReci
         @Param("visibleAgainAt") Instant visibleAgainAt
     );
 
-    /** Statusurile livrarilor unui mesaj; agregarea se face in Java, sunt cel mult cateva sute. */
-    @Query("select mr.status from MessageRecipient mr where mr.message.id = :messageId")
-    List<DeliveryStatus> statusesForMessage(@Param("messageId") Long messageId);
+    @Query("select mr.status, count(mr) from MessageRecipient mr where mr.message.id = :messageId group by mr.status")
+    List<Object[]> countByStatus(@Param("messageId") Long messageId);
+
+    /** Cate livrari are mesajul in fiecare status; statusurile lipsa nu apar in map. */
+    default Map<DeliveryStatus, Long> statusCounts(Long messageId) {
+        Map<DeliveryStatus, Long> counts = new EnumMap<>(DeliveryStatus.class);
+        for (Object[] row : countByStatus(messageId)) {
+            counts.put((DeliveryStatus) row[0], (Long) row[1]);
+        }
+        return counts;
+    }
 
     @Query(
         """

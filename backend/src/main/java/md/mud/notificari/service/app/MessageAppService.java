@@ -4,12 +4,15 @@ import static md.mud.notificari.service.app.AppText.blankTo;
 import static md.mud.notificari.service.app.AppText.nullToEmpty;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import md.mud.notificari.config.ApplicationProperties;
 import md.mud.notificari.domain.Message;
 import md.mud.notificari.domain.MessageAttachment;
@@ -84,12 +87,14 @@ public class MessageAppService {
 
     @Transactional(readOnly = true)
     public List<MessageView> sentMessages() {
-        return messages.findAllForOrganizationExcept(orgId(), MessageStatus.DRAFT).stream().map(MessageAppService::toView).toList();
+        Long org = orgId();
+        return views(messages.findAllForOrganizationExcept(org, MessageStatus.DRAFT), org);
     }
 
     @Transactional(readOnly = true)
     public List<MessageView> drafts() {
-        return messages.findAllForOrganization(orgId(), MessageStatus.DRAFT).stream().map(MessageAppService::toView).toList();
+        Long org = orgId();
+        return views(messages.findAllForOrganization(org, MessageStatus.DRAFT), org);
     }
 
     @Transactional(readOnly = true)
@@ -103,24 +108,19 @@ public class MessageAppService {
             .distinct()
             .sorted()
             .toList();
-        return new MessageDetail(toView(m), m.getBodyHtml(), names);
+        return new MessageDetail(toView(m, attachments.countByMessageId(m.getId())), m.getBodyHtml(), names);
     }
 
     @Transactional(readOnly = true)
     public OverviewView overview() {
         Long org = orgId();
-        List<Message> sent = messages.findAllForOrganizationExcept(org, MessageStatus.DRAFT);
-        long reach = sent.isEmpty()
-            ? 0
-            : Math.round(sent.stream().mapToInt(m -> m.getRecipientCount() == null ? 0 : m.getRecipientCount()).average().orElse(0));
-        long delivered = sent.stream().filter(m -> m.getStatus() == MessageStatus.SENT).count();
         return new OverviewView(
-            sent.size(),
+            messages.countByOrganizationIdAndStatusNot(org, MessageStatus.DRAFT),
             recipients.countByOrganizationIdAndArchivedAtIsNull(org),
             groups.countByOrganizationId(org),
             messages.countByOrganizationIdAndStatus(org, MessageStatus.DRAFT),
-            reach,
-            delivered,
+            Math.round(messages.averageRecipientCount(org, MessageStatus.DRAFT)),
+            messages.countByOrganizationIdAndStatus(org, MessageStatus.SENT),
             recipientApp.groups()
         );
     }
@@ -128,7 +128,8 @@ public class MessageAppService {
     // ============================================================ drafts/send
 
     public MessageView saveDraft(ComposePayload in) {
-        return toView(persistMessage(in, MessageStatus.DRAFT, 0));
+        Message m = persistMessage(in, MessageStatus.DRAFT, 0);
+        return toView(m, m.getAttachmentses().size());
     }
 
     public void deleteDraft(Long id) {
@@ -160,7 +161,7 @@ public class MessageAppService {
         if (ids.isEmpty()) {
             throw MessageException.noRecipientSelected();
         }
-        List<Recipient> targets = recipients.findByOrganizationIdAndArchivedAtIsNullAndIdIn(org.getId(), ids);
+        List<Recipient> targets = recipients.findSendTargets(org.getId(), ids);
         if (targets.isEmpty()) {
             throw MessageException.noRecipientSelected();
         }
@@ -169,6 +170,7 @@ public class MessageAppService {
         Map<Long, List<String>> overrides = payload.channelOverrides() == null ? Map.of() : payload.channelOverrides();
         Instant now = Instant.now();
 
+        List<MessageRecipient> rows = new ArrayList<>();
         int queued = 0;
         int skipped = 0;
 
@@ -178,11 +180,11 @@ public class MessageAppService {
                 if (addressFor(r, ch).isEmpty()) {
                     // Canal neconfigurat pentru acest destinatar: nu e o eroare de
                     // livrare, e rezultatul selectiei de la pasul 3. Se noteaza SKIPPED.
-                    deliveries.save(new MessageRecipient().message(message).recipient(r).channel(ch).status(DeliveryStatus.SKIPPED));
+                    rows.add(new MessageRecipient().message(message).recipient(r).channel(ch).status(DeliveryStatus.SKIPPED));
                     skipped++;
                     continue;
                 }
-                deliveries.save(
+                rows.add(
                     new MessageRecipient()
                         .message(message)
                         .recipient(r)
@@ -194,6 +196,7 @@ public class MessageAppService {
                 queued++;
             }
         }
+        deliveries.saveAll(rows);
 
         return new SendResult(message.getId(), MessageStatus.QUEUED.name(), queued, 0, 0, skipped, targets.size());
     }
@@ -202,11 +205,11 @@ public class MessageAppService {
     @Transactional(readOnly = true)
     public SendResult sendStatus(Long messageId) {
         Message message = messages.findByIdAndOrganizationId(messageId, orgId()).orElseThrow(() -> MessageException.notFound(messageId));
-        List<DeliveryStatus> statuses = deliveries.statusesForMessage(messageId);
-        int queued = (int) statuses.stream().filter(DeliveryStatus::isInFlight).count();
-        int delivered = (int) statuses.stream().filter(DeliveryStatus::isSuccess).count();
-        int failed = (int) statuses.stream().filter(s -> s == DeliveryStatus.FAILED).count();
-        int skipped = (int) statuses.stream().filter(s -> s == DeliveryStatus.SKIPPED).count();
+        Map<DeliveryStatus, Long> counts = deliveries.statusCounts(messageId);
+        int queued = count(counts, DeliveryStatus::isInFlight);
+        int delivered = count(counts, DeliveryStatus::isSuccess);
+        int failed = count(counts, s -> s == DeliveryStatus.FAILED);
+        int skipped = count(counts, s -> s == DeliveryStatus.SKIPPED);
         return new SendResult(
             message.getId(),
             message.getStatus().name(),
@@ -300,7 +303,20 @@ public class MessageAppService {
             .orElseThrow(() -> MessageException.invalidChannel(raw.trim()));
     }
 
-    private static MessageView toView(Message m) {
+    private static int count(Map<DeliveryStatus, Long> counts, Predicate<DeliveryStatus> which) {
+        return (int) counts.entrySet().stream().filter(e -> which.test(e.getKey())).mapToLong(Map.Entry::getValue).sum();
+    }
+
+    /** Numarul de imagini vine dintr-un query agregat: colectia de atasamente ar incarca fisierele. */
+    private List<MessageView> views(List<Message> list, Long org) {
+        Map<Long, Long> images = new HashMap<>();
+        for (Object[] row : messages.attachmentCounts(org)) {
+            images.put((Long) row[0], (Long) row[1]);
+        }
+        return list.stream().map(m -> toView(m, images.getOrDefault(m.getId(), 0L))).toList();
+    }
+
+    private static MessageView toView(Message m, long images) {
         List<String> chans = m.getChannelses().stream().map(c -> c.getChannel().name()).sorted().toList();
         return new MessageView(
             m.getId(),
@@ -310,7 +326,7 @@ public class MessageAppService {
             m.getCreatedAt(),
             m.getSentAt(),
             m.getStatus().name(),
-            m.getAttachmentses() == null ? 0 : m.getAttachmentses().size()
+            (int) images
         );
     }
 }

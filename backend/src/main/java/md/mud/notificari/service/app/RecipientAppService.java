@@ -162,11 +162,10 @@ public class RecipientAppService {
     @Transactional(readOnly = true)
     public List<GroupView> groups() {
         Long org = orgId();
-        Map<Long, Long> counts = recipients
-            .findAllForOrganization(org)
-            .stream()
-            .filter(r -> r.getRecipientGroup() != null)
-            .collect(Collectors.groupingBy(r -> r.getRecipientGroup().getId(), Collectors.counting()));
+        Map<Long, Long> counts = new HashMap<>();
+        for (Object[] row : recipients.countActiveByGroup(org)) {
+            counts.put((Long) row[0], (Long) row[1]);
+        }
         return groups
             .findByOrganizationIdOrderByNameAsc(org)
             .stream()
@@ -302,13 +301,7 @@ public class RecipientAppService {
      * amandoua. Un index unic ar avea nevoie de organization_id pe recipient_channel.
      */
     private Optional<Recipient> addressOwner(Channel channel, String address, Long selfId) {
-        return recipientChannels
-            .findAllForOrganizationAndChannel(orgId(), channel)
-            .stream()
-            .filter(c -> address.equals(c.getAddress() == null ? null : c.getAddress().trim()))
-            .map(RecipientChannel::getRecipient)
-            .filter(other -> !other.getId().equals(selfId))
-            .findFirst();
+        return recipientChannels.findAddressOwner(orgId(), channel, address, selfId == null ? -1L : selfId);
     }
 
     private static RecipientException alreadyLinked(Channel channel, Recipient owner) {

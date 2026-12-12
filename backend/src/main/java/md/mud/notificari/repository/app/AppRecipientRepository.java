@@ -5,6 +5,7 @@ import java.util.Optional;
 import md.mud.notificari.domain.Recipient;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Destinatarii arhivati ({@code archivedAt} nenul) sunt scosi din liste, din
@@ -23,7 +24,19 @@ public interface AppRecipientRepository extends JpaRepository<Recipient, Long> {
 
     Optional<Recipient> findByOrganizationIdAndEmailIgnoreCaseAndArchivedAtIsNull(Long organizationId, String email);
 
-    List<Recipient> findByOrganizationIdAndArchivedAtIsNullAndIdIn(Long organizationId, List<Long> ids);
+    /** Tintele unei trimiteri, cu canalele lor in acelasi query (altfel unul per destinatar). */
+    @Query(
+        "select distinct r from Recipient r left join fetch r.channelses " +
+        "where r.organization.id = :orgId and r.archivedAt is null and r.id in :ids"
+    )
+    List<Recipient> findSendTargets(@Param("orgId") Long orgId, @Param("ids") List<Long> ids);
+
+    /** [id grup, numar destinatari nearhivati], pentru numaratorile de pe ecranul Grupuri. */
+    @Query(
+        "select r.recipientGroup.id, count(r) from Recipient r " +
+        "where r.organization.id = :orgId and r.archivedAt is null group by r.recipientGroup.id"
+    )
+    List<Object[]> countActiveByGroup(@Param("orgId") Long orgId);
 
     long countByOrganizationIdAndArchivedAtIsNull(Long organizationId);
 

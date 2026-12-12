@@ -2,6 +2,7 @@ package md.mud.notificari.service.messaging.dispatch;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import md.mud.notificari.domain.Message;
 import md.mud.notificari.domain.enumeration.DeliveryStatus;
 import md.mud.notificari.domain.enumeration.MessageStatus;
@@ -33,13 +34,13 @@ public class MessageStatusRecalculator {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void refresh(Long messageId) {
-        List<DeliveryStatus> statuses = deliveries.statusesForMessage(messageId);
-        if (statuses.stream().anyMatch(DeliveryStatus::isInFlight)) {
+        Map<DeliveryStatus, Long> counts = deliveries.statusCounts(messageId);
+        if (counts.keySet().stream().anyMatch(DeliveryStatus::isInFlight)) {
             // Inca se trimite: mesajul ramane QUEUED si nu-i atingem sentAt.
             return;
         }
-        long delivered = statuses.stream().filter(DeliveryStatus::isSuccess).count();
-        long failed = statuses.stream().filter(s -> s == DeliveryStatus.FAILED).count();
+        long delivered = counts.entrySet().stream().filter(e -> e.getKey().isSuccess()).mapToLong(Map.Entry::getValue).sum();
+        long failed = counts.getOrDefault(DeliveryStatus.FAILED, 0L);
         MessageStatus status = failed == 0 ? MessageStatus.SENT : (delivered == 0 ? MessageStatus.FAILED : MessageStatus.PARTIAL);
 
         Message message = messages.findById(messageId).orElse(null);
