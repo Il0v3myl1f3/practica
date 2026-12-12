@@ -25,9 +25,14 @@ TypeScript.
 Autentificarea este pe JWT: `POST /api/authenticate` cu `{username, password}`
 întoarce un token care se trimite mai departe ca `Authorization: Bearer <token>`.
 
-CORS este deja configurat pentru `http://localhost:4200` pe profilul `dev`
-(`backend/src/main/resources/config/application-dev.yml`). Dacă pornești Angular
-pe alt port, actualizează `jhipster.cors.allowed-origins` acolo.
+Frontendul cheamă API-ul pe căi relative (`/api/...`). `npm start` le trimite
+mai departe la `http://localhost:8080` prin `proxy.conf.json`, deci în dezvoltare
+nu e nevoie de CORS. În producție, frontendul și `/api` trebuie servite de pe
+aceeași origine (de exemplu, în spatele aceluiași reverse proxy).
+
+HTML-ul mesajelor și al șabloanelor trece prin DOMPurify (`cleanHtml` din
+`core/format.ts`) înainte să ajungă în pagină: îl poate scrie oricine din
+organizație sau poate veni dintr-o arhivă importată.
 
 ## design/
 

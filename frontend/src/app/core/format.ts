@@ -1,3 +1,5 @@
+import DOMPurify from 'dompurify';
+
 const MONTHS = ['ian', 'feb', 'mar', 'apr', 'mai', 'iun', 'iul', 'aug', 'sept', 'oct', 'noi', 'dec'];
 
 /** "2 sept 2026, 10:12" — formatul din prototip. */
@@ -24,4 +26,13 @@ export function pagerItems(page: number, pages: number): (number | '…')[] {
     }
   }
   return out;
+}
+
+/**
+ * HTML salvat de oricine din organizatie (sau venit dintr-o arhiva de sabloane
+ * importata), facut sigur de pus in DOM: fara scripturi, fara handler-e on*.
+ * Pastreaza stilurile inline si chip-urile de variabile ale editorului.
+ */
+export function cleanHtml(html: string): string {
+  return DOMPurify.sanitize(html, { ADD_ATTR: ['contenteditable', 'target'] });
 }

@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ComposeStore } from '../core/store';
 import { ToastService } from '../core/toast.service';
-import { dateLabel } from '../core/format';
+import { cleanHtml, dateLabel } from '../core/format';
 import { Channel, MessageDetail, channelTitle, statusLabel } from '../core/models';
 
 @Component({
@@ -91,9 +91,9 @@ export class SentDetailComponent {
     });
   }
 
-  /** Continutul e scris chiar in aplicatie si salvat de backend-ul nostru. */
+  /** cleanHtml scoate scripturile, dar pastreaza stilurile inline pe care sanitizer-ul Angular le-ar sterge. */
   html(): SafeHtml {
-    const body = this.detail()?.bodyHtml;
+    const body = cleanHtml(this.detail()?.bodyHtml ?? '');
     return this.sanitizer.bypassSecurityTrustHtml(body || '<em style="color:#757575">Mesaj fără conținut salvat.</em>');
   }
 

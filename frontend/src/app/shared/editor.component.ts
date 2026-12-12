@@ -1,4 +1,5 @@
 import { Component, ElementRef, HostListener, model, signal, viewChild } from '@angular/core';
+import { cleanHtml } from '../core/format';
 import { VARS } from '../core/models';
 import { IconComponent } from './icon.component';
 import { Baseline, Bold, Braces, ChevronDown, Eraser, Italic, Link, List, ListOrdered, Underline } from './icons';
@@ -24,15 +25,14 @@ export function templateToHtml(body: string): string {
  * lipeste doua paragrafe alaturate fara nimic intre ele (ex. "timp.Dacă").
  * Prima linie nu e invelita in niciun tag (doar cele adaugate dupa un Enter),
  * deci separatorul trebuie sa vina si la deschidere, nu doar la inchidere.
+ * DOMParser da un document inert: un <img onerror> din HTML nu se executa.
  */
-function parseForText(html: string): HTMLDivElement {
+function parseForText(html: string): HTMLElement {
   const spaced = (html ?? '')
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<(div|p|li)(\s[^>]*)?>/gi, ' <$1$2>')
     .replace(/<\/(div|p|li)>/gi, ' </$1>');
-  const d = document.createElement('div');
-  d.innerHTML = spaced;
-  return d;
+  return new DOMParser().parseFromString(spaced, 'text/html').body;
 }
 
 const SIZES = [
@@ -363,7 +363,7 @@ export class EditorComponent {
     if (!el) return;
     const incoming = this.value() ?? '';
     if (incoming !== this.lastPushed && incoming !== el.innerHTML) {
-      el.innerHTML = incoming;
+      el.innerHTML = cleanHtml(incoming);
       this.lastPushed = incoming;
     }
   }
@@ -387,7 +387,7 @@ export class EditorComponent {
     let node: Node | null;
     while ((node = walker.nextNode())) {
       const text = (node as Text).nodeValue ?? '';
-      if (/​{2,}/.test(text)) (node as Text).nodeValue = text.replace(/​{2,}/g, '​');
+      if (/\u200B{2,}/.test(text)) (node as Text).nodeValue = text.replace(/\u200B{2,}/g, '\u200B');
     }
   }
 
@@ -471,7 +471,7 @@ export class EditorComponent {
         // dinspre chip, indiferent de cate ZWSP mai sunt de "trecut" pana acolo, ca sa
         // nu coste o apasare separata doar pentru ele inainte de saltul peste chip.
         const rest = dir === -1 ? value.slice(0, idx) : value.slice(idx);
-        const atEdge = /^​*$/.test(rest);
+        const atEdge = /^\u200B*$/.test(rest);
         if (!atEdge) return null;
         sib = dir === -1 ? container.previousSibling : container.nextSibling;
       } else {
@@ -479,7 +479,7 @@ export class EditorComponent {
       }
       if (!sib) return null;
       if (sib instanceof HTMLElement && sib.hasAttribute('data-var')) return sib;
-      if (sib.nodeType === Node.TEXT_NODE && /^​*$/.test(sib.nodeValue ?? '')) {
+      if (sib.nodeType === Node.TEXT_NODE && /^\u200B*$/.test(sib.nodeValue ?? '')) {
         const parent = sib.parentNode as Node;
         idx = Array.prototype.indexOf.call(parent.childNodes, sib) + (dir === -1 ? 0 : 1);
         container = parent;
@@ -974,7 +974,7 @@ export class EditorComponent {
       const holder = document.createElement('span');
       holder.innerHTML = varChip(hit.m[1]);
       const chip = holder.firstChild as HTMLElement;
-      const zw = document.createTextNode('​');
+      const zw = document.createTextNode('\u200B');
       tail.parentNode!.insertBefore(chip, tail);
       tail.parentNode!.insertBefore(zw, tail);
       this.adoptContext(chip);
@@ -992,7 +992,7 @@ export class EditorComponent {
     const d = parseForText(this.value() ?? '');
     const vars = d.querySelectorAll('[data-var]').length;
     d.querySelectorAll('[data-var]').forEach(x => x.remove());
-    const txt = (d.textContent ?? '').replace(/​/g, '').trim();
+    const txt = (d.textContent ?? '').replace(/\u200B/g, '').trim();
     const words = txt ? txt.split(/\s+/).length : 0;
     return `${words} ${words === 1 ? 'cuvânt' : 'cuvinte'} · ${txt.length} caractere · ${vars} ${vars === 1 ? 'variabilă' : 'variabile'}`;
   }
@@ -1001,5 +1001,5 @@ export class EditorComponent {
 /** Textul curat, fara chip-uri si fara HTML — pentru validarea "e gol?". */
 export function plainText(html: string): string {
   const d = parseForText(html);
-  return (d.textContent ?? '').replace(/​/g, '').trim();
+  return (d.textContent ?? '').replace(/\u200B/g, '').trim();
 }

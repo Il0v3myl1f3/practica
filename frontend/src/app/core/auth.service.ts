@@ -2,7 +2,6 @@ import { HttpClient, HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
-import { API } from './api.service';
 
 const TOKEN_KEY = 'notificari-mud.token';
 const LOGIN_KEY = 'notificari-mud.login';
@@ -24,7 +23,7 @@ export class AuthService {
   }
 
   signIn(username: string, password: string): Observable<{ id_token: string }> {
-    return this.http.post<{ id_token: string }>(`${API}/api/authenticate`, { username, password }).pipe(
+    return this.http.post<{ id_token: string }>('/api/authenticate', { username, password }).pipe(
       tap(res => {
         this.token.set(res.id_token);
         this.login.set(username);
@@ -45,7 +44,7 @@ export class AuthService {
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const token = auth.token();
-  if (!token || !req.url.startsWith(API)) {
+  if (!token || !req.url.startsWith('/api/')) {
     return next(req);
   }
   return next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }));
