@@ -48,6 +48,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class MessageAppService {
 
+    /** Suma imaginilor unui mesaj, decodate; sub cei 25 MB pe care ii accepta Gmail. */
+    private static final long MAX_ATTACHMENTS_BYTES = 20L * 1024 * 1024;
+
     private final TenantService tenant;
     private final RecipientAppService recipientApp;
     private final AppRecipientRepository recipients;
@@ -224,6 +227,11 @@ public class MessageAppService {
     // ================================================================ helpers
 
     private Message persistMessage(ComposePayload in, MessageStatus status, int recipientCount) {
+        List<AttachmentPayload> files = in.attachments() == null ? List.of() : in.attachments();
+        List<byte[]> decoded = files.stream().map(a -> decode(a.dataBase64())).toList();
+        if (decoded.stream().mapToLong(b -> b.length).sum() > MAX_ATTACHMENTS_BYTES) {
+            throw MessageException.attachmentsTooLarge();
+        }
         Organization org = tenant.currentOrganization();
         MessageTemplate template = in.templateId() == null
             ? null
@@ -242,21 +250,20 @@ public class MessageAppService {
         for (Channel ch : parseChannels(in.channels())) {
             m.getChannelses().add(messageChannels.save(new MessageChannel().channel(ch).message(m)));
         }
-        if (in.attachments() != null) {
-            for (AttachmentPayload a : in.attachments()) {
-                m
-                    .getAttachmentses()
-                    .add(
-                        attachments.save(
-                            new MessageAttachment()
-                                .fileName(a.fileName())
-                                .contentType(a.contentType())
-                                .file(Base64.getDecoder().decode(stripDataUrl(a.dataBase64())))
-                                .fileContentType(a.contentType())
-                                .message(m)
-                        )
-                    );
-            }
+        for (int i = 0; i < files.size(); i++) {
+            AttachmentPayload a = files.get(i);
+            m
+                .getAttachmentses()
+                .add(
+                    attachments.save(
+                        new MessageAttachment()
+                            .fileName(a.fileName())
+                            .contentType(a.contentType())
+                            .file(decoded.get(i))
+                            .fileContentType(a.contentType())
+                            .message(m)
+                    )
+                );
         }
         return m;
     }
@@ -269,6 +276,14 @@ public class MessageAppService {
             .map(RecipientChannel::getAddress)
             .filter(a -> a != null && !a.isBlank())
             .findFirst();
+    }
+
+    private static byte[] decode(String dataUrl) {
+        try {
+            return Base64.getDecoder().decode(stripDataUrl(dataUrl));
+        } catch (IllegalArgumentException e) {
+            throw MessageException.invalidAttachment();
+        }
     }
 
     private static String stripDataUrl(String value) {

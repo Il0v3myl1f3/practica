@@ -1,7 +1,7 @@
 package md.mud.notificari.web.rest;
 
+import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
 import md.mud.notificari.service.app.AppDtos.ComposePayload;
 import md.mud.notificari.service.app.AppDtos.MessageDetail;
 import md.mud.notificari.service.app.AppDtos.MessageView;
@@ -10,10 +10,8 @@ import md.mud.notificari.service.app.AppDtos.SendPayload;
 import md.mud.notificari.service.app.AppDtos.SendResult;
 import md.mud.notificari.service.app.MessageAppService;
 import md.mud.notificari.service.app.SendCoordinator;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,7 +48,7 @@ public class MessageAppResource {
     }
 
     @PostMapping("/messages/send")
-    public SendResult send(@RequestBody SendPayload body) {
+    public SendResult send(@Valid @RequestBody SendPayload body) {
         return sending.send(body);
     }
 
@@ -66,7 +64,7 @@ public class MessageAppResource {
     }
 
     @PostMapping("/drafts")
-    public MessageView saveDraft(@RequestBody ComposePayload body) {
+    public MessageView saveDraft(@Valid @RequestBody ComposePayload body) {
         return app.saveDraft(body);
     }
 
@@ -74,11 +72,5 @@ public class MessageAppResource {
     public ResponseEntity<Void> deleteDraft(@PathVariable Long id) {
         app.deleteDraft(id);
         return ResponseEntity.noContent().build();
-    }
-
-    /** Validation failures carry a message the UI shows verbatim. */
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
     }
 }

@@ -1,8 +1,8 @@
 package md.mud.notificari.service.app;
 
 import static md.mud.notificari.service.app.AppText.nullToEmpty;
-import static md.mud.notificari.service.app.AppText.required;
 
+import jakarta.validation.Validator;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -43,19 +43,22 @@ public class RecipientAppService {
     private final AppRecipientGroupRepository groups;
     private final AppRecipientChannelRepository recipientChannels;
     private final AppMessageRecipientRepository deliveries;
+    private final Validator validator;
 
     public RecipientAppService(
         TenantService tenant,
         AppRecipientRepository recipients,
         AppRecipientGroupRepository groups,
         AppRecipientChannelRepository recipientChannels,
-        AppMessageRecipientRepository deliveries
+        AppMessageRecipientRepository deliveries,
+        Validator validator
     ) {
         this.tenant = tenant;
         this.recipients = recipients;
         this.groups = groups;
         this.recipientChannels = recipientChannels;
         this.deliveries = deliveries;
+        this.validator = validator;
     }
 
     // ============================================================= recipients
@@ -67,7 +70,7 @@ public class RecipientAppService {
 
     public RecipientView createRecipient(RecipientUpsert in) {
         Organization org = tenant.currentOrganization();
-        String email = required(in.email(), "Emailul");
+        String email = in.email().trim();
         recipients
             .findByOrganizationIdAndEmailIgnoreCaseAndArchivedAtIsNull(org.getId(), email)
             .ifPresent(r -> {
@@ -75,8 +78,8 @@ public class RecipientAppService {
             });
         Recipient saved = recipients.save(
             new Recipient()
-                .firstName(required(in.firstName(), "Prenumele"))
-                .lastName(required(in.lastName(), "Numele"))
+                .firstName(in.firstName().trim())
+                .lastName(in.lastName().trim())
                 .email(email)
                 .createdAt(Instant.now())
                 .organization(org)
@@ -89,7 +92,7 @@ public class RecipientAppService {
     public RecipientView updateRecipient(Long id, RecipientUpsert in) {
         Organization org = tenant.currentOrganization();
         Recipient r = recipients.findByIdAndOrganizationId(id, org.getId()).orElseThrow(() -> RecipientException.notFound(id));
-        String email = required(in.email(), "Emailul");
+        String email = in.email().trim();
         recipients
             .findByOrganizationIdAndEmailIgnoreCaseAndArchivedAtIsNull(org.getId(), email)
             .filter(other -> !other.getId().equals(id))
@@ -97,8 +100,8 @@ public class RecipientAppService {
                 throw RecipientException.emailAlreadyUsed();
             });
         r
-            .firstName(required(in.firstName(), "Prenumele"))
-            .lastName(required(in.lastName(), "Numele"))
+            .firstName(in.firstName().trim())
+            .lastName(in.lastName().trim())
             .email(email)
             .recipientGroup(resolveGroup(org, in.group()));
         recipients.save(r);
@@ -123,6 +126,7 @@ public class RecipientAppService {
 
     /**
      * Bulk import: a row whose email already exists is skipped, not rejected.
+     * La fel un rand invalid (camp gol, prea lung, email gresit): restul intra.
      *
      * Un chat Telegram deja legat la altcineva nu costa insa toata linia: omul
      * intra fara Telegram. Frontendul goleste celula inainte de a trimite, deci
@@ -131,9 +135,13 @@ public class RecipientAppService {
     public List<RecipientView> importRecipients(List<RecipientUpsert> rows) {
         List<RecipientView> added = new ArrayList<>();
         for (RecipientUpsert row : rows) {
+            if (!validator.validate(row).isEmpty()) {
+                LOG.debug("Linie invalida sarita la import: {}", row.email());
+                continue;
+            }
             try {
                 added.add(createRecipient(freeTakenAddresses(row)));
-            } catch (IllegalArgumentException | RecipientException e) {
+            } catch (RecipientException e) {
                 LOG.debug("Linie sarita la import: {}", e.getMessage());
             }
         }
@@ -175,7 +183,7 @@ public class RecipientAppService {
 
     public GroupView createGroup(GroupUpsert in) {
         Organization org = tenant.currentOrganization();
-        String name = required(in.name(), "Numele grupului");
+        String name = in.name().trim();
         if (groups.findByOrganizationIdAndNameIgnoreCase(org.getId(), name).isPresent()) {
             throw GroupException.nameAlreadyUsed();
         }
@@ -186,7 +194,7 @@ public class RecipientAppService {
     public GroupView updateGroup(Long id, GroupUpsert in) {
         Long org = orgId();
         RecipientGroup g = groups.findByIdAndOrganizationId(id, org).orElseThrow(() -> GroupException.notFound(id));
-        String name = required(in.name(), "Numele grupului");
+        String name = in.name().trim();
         groups
             .findByOrganizationIdAndNameIgnoreCase(org, name)
             .filter(other -> !other.getId().equals(id))
@@ -315,7 +323,7 @@ public class RecipientAppService {
     }
 
     private RecipientGroup resolveGroup(Organization org, String name) {
-        String clean = required(name, "Grupul");
+        String clean = name.trim();
         return groups
             .findByOrganizationIdAndNameIgnoreCase(org.getId(), clean)
             .orElseGet(() -> groups.save(new RecipientGroup().name(clean).organization(org)));

@@ -223,6 +223,8 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     private String getCustomizedErrorDetails(Throwable err) {
+        // Mesajul in romana din adnotare: frontendul afiseaza "detail" ca atare.
+        if (err instanceof MethodArgumentNotValidException e && e.getFieldError() != null) return e.getFieldError().getDefaultMessage();
         Collection<String> activeProfiles = List.of(env.getActiveProfiles());
         if (activeProfiles.contains(JHipsterConstants.SPRING_PROFILE_PRODUCTION)) {
             if (err instanceof HttpMessageConversionException) return "Unable to convert http message";

@@ -12,11 +12,4 @@ final class AppText {
     static String blankTo(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value.trim();
     }
-
-    static String required(String value, String label) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(label + " este obligatoriu.");
-        }
-        return value.trim();
-    }
 }

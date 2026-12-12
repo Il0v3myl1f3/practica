@@ -396,6 +396,10 @@ Statusul mesajului se calculează din livrări: fără eșecuri → `SENT`; făr
 | 400 | `error.norecipient` | `recipientIds` gol |
 | 404 | `error.notfound` | mesajul nu există sau e al altei organizații |
 | 409 | `error.sendingdisabled` | `application.messaging.enabled: false` |
+| 400 | `error.invalidchannel` | un canal din `channels` nu există (`"FAX"`) |
+| 400 | `error.attachmentstoolarge` | imaginile depășesc împreună 20 MB |
+| 400 | `error.invalidattachment` | o imagine nu e Base64 valid |
+| 400 | `error.validation` | o adnotare Bean Validation din `AppDtos` (vezi mai jos) |
 
 Corpul e `ProblemDetail` (RFC 7807), extins de JHipster:
 
@@ -419,10 +423,13 @@ Corpul e `ProblemDetail` (RFC 7807), extins de JHipster:
 > suprascrie. `core/toast.service.ts` citește `detail ?? message`, deci
 > utilizatorul vede propoziția, nu cheia.
 
-Validările de tip „câmp obligatoriu" din service layer aruncă
-`IllegalArgumentException` și au **altă formă**, produsă de handler-ul din
-`*AppResource.java` (handler-ul local): `{ "message": "<text românesc>" }`. Acolo textul *este*
-afișabil.
+Câmpurile din cereri sunt validate cu Bean Validation, prin adnotările de pe
+record-urile din `service/app/AppDtos.java` (`@NotBlank`, `@Size` cu limitele
+coloanelor, `@Pattern` pentru email și tipul imaginilor). Forma e tot
+`ProblemDetail`, cu `"message": "error.validation"`, lista `fieldErrors` și, în
+`detail`, mesajul în română al primului câmp greșit (de exemplu „Prenumele are
+cel mult 60 de caractere."). Importurile (`/recipients/bulk`,
+`/templates/import`) nu resping cererea: rândurile invalide se sar.
 
 ### 3.6 Conectarea chat-urilor de Telegram
 

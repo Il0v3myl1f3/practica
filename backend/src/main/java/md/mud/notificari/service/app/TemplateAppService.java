@@ -2,8 +2,8 @@ package md.mud.notificari.service.app;
 
 import static md.mud.notificari.service.app.AppText.blankTo;
 import static md.mud.notificari.service.app.AppText.nullToEmpty;
-import static md.mud.notificari.service.app.AppText.required;
 
+import jakarta.validation.Validator;
 import java.util.ArrayList;
 import java.util.List;
 import md.mud.notificari.domain.MessageTemplate;
@@ -25,10 +25,12 @@ public class TemplateAppService {
 
     private final TenantService tenant;
     private final AppMessageTemplateRepository templates;
+    private final Validator validator;
 
-    public TemplateAppService(TenantService tenant, AppMessageTemplateRepository templates) {
+    public TemplateAppService(TenantService tenant, AppMessageTemplateRepository templates, Validator validator) {
         this.tenant = tenant;
         this.templates = templates;
+        this.validator = validator;
     }
 
     @Transactional(readOnly = true)
@@ -37,7 +39,7 @@ public class TemplateAppService {
     }
 
     public TemplateView createTemplate(TemplateView in) {
-        String name = required(in.name(), "Numele sablonului");
+        String name = in.name().trim();
         if (templates.existsByOrganizationIdAndNameIgnoreCase(orgId(), name)) {
             throw MessageTemplateException.nameAlreadyUsed();
         }
@@ -54,7 +56,7 @@ public class TemplateAppService {
 
     public TemplateView updateTemplate(Long id, TemplateView in) {
         MessageTemplate t = templates.findByIdAndOrganizationId(id, orgId()).orElseThrow(() -> MessageTemplateException.notFound(id));
-        String name = required(in.name(), "Numele sablonului");
+        String name = in.name().trim();
         if (templates.existsByOrganizationIdAndNameIgnoreCaseAndIdNot(orgId(), name, id)) {
             throw MessageTemplateException.nameAlreadyUsed();
         }
@@ -73,9 +75,13 @@ public class TemplateAppService {
     public List<TemplateView> importTemplates(List<TemplateView> rows) {
         List<TemplateView> added = new ArrayList<>();
         for (TemplateView row : rows) {
+            if (!validator.validate(row).isEmpty()) {
+                LOG.debug("Sablon invalid sarit la import: {}", row.name());
+                continue;
+            }
             try {
                 added.add(createTemplate(row));
-            } catch (IllegalArgumentException | MessageTemplateException e) {
+            } catch (MessageTemplateException e) {
                 LOG.debug("Sablon sarit la import: {}", e.getMessage());
             }
         }

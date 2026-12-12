@@ -1,20 +1,19 @@
 package md.mud.notificari.web.rest;
 
+import jakarta.validation.Valid;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
+import md.mud.notificari.errors.MessageTemplateException;
 import md.mud.notificari.service.app.AppDtos.TemplateView;
 import md.mud.notificari.service.app.TemplateAppService;
 import md.mud.notificari.service.app.TemplateArchiveService;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,12 +43,12 @@ public class TemplateAppResource {
     }
 
     @PostMapping("/templates")
-    public TemplateView createTemplate(@RequestBody TemplateView body) {
+    public TemplateView createTemplate(@Valid @RequestBody TemplateView body) {
         return app.createTemplate(body);
     }
 
     @PutMapping("/templates/{id}")
-    public TemplateView updateTemplate(@PathVariable Long id, @RequestBody TemplateView body) {
+    public TemplateView updateTemplate(@PathVariable Long id, @Valid @RequestBody TemplateView body) {
         return app.updateTemplate(id, body);
     }
 
@@ -72,18 +71,12 @@ public class TemplateAppResource {
     @PostMapping(value = "/templates/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public List<TemplateView> importTemplates(@RequestPart("file") MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Nu ai ales niciun fisier.");
+            throw MessageTemplateException.noFile();
         }
         try (InputStream in = file.getInputStream()) {
             return app.importTemplates(archive.read(in));
         } catch (IOException e) {
-            throw new IllegalArgumentException("Fisierul nu a putut fi citit.");
+            throw MessageTemplateException.invalidArchive();
         }
-    }
-
-    /** Validation failures carry a message the UI shows verbatim. */
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
     }
 }

@@ -1,7 +1,7 @@
 package md.mud.notificari.web.rest;
 
+import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
 import md.mud.notificari.service.app.AppDtos.DiscordDirectory;
 import md.mud.notificari.service.app.AppDtos.DiscordLink;
 import md.mud.notificari.service.app.AppDtos.GroupUpsert;
@@ -13,10 +13,8 @@ import md.mud.notificari.service.app.AppDtos.TelegramLink;
 import md.mud.notificari.service.app.DiscordLinkService;
 import md.mud.notificari.service.app.RecipientAppService;
 import md.mud.notificari.service.app.TelegramLinkService;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,12 +44,12 @@ public class RecipientAppResource {
     }
 
     @PostMapping("/recipients")
-    public RecipientView createRecipient(@RequestBody RecipientUpsert body) {
+    public RecipientView createRecipient(@Valid @RequestBody RecipientUpsert body) {
         return app.createRecipient(body);
     }
 
     @PutMapping("/recipients/{id}")
-    public RecipientView updateRecipient(@PathVariable Long id, @RequestBody RecipientUpsert body) {
+    public RecipientView updateRecipient(@PathVariable Long id, @Valid @RequestBody RecipientUpsert body) {
         return app.updateRecipient(id, body);
     }
 
@@ -72,12 +70,12 @@ public class RecipientAppResource {
     }
 
     @PostMapping("/groups")
-    public GroupView createGroup(@RequestBody GroupUpsert body) {
+    public GroupView createGroup(@Valid @RequestBody GroupUpsert body) {
         return app.createGroup(body);
     }
 
     @PutMapping("/groups/{id}")
-    public GroupView updateGroup(@PathVariable Long id, @RequestBody GroupUpsert body) {
+    public GroupView updateGroup(@PathVariable Long id, @Valid @RequestBody GroupUpsert body) {
         return app.updateGroup(id, body);
     }
 
@@ -109,11 +107,5 @@ public class RecipientAppResource {
     public ResponseEntity<Void> linkDiscord(@RequestBody DiscordLink body) {
         discord.link(body);
         return ResponseEntity.noContent().build();
-    }
-
-    /** Validation failures carry a message the UI shows verbatim. */
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException e) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", e.getMessage()));
     }
 }
