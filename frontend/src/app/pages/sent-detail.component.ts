@@ -4,7 +4,8 @@ import { Router } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { ComposeStore } from '../core/store';
 import { ToastService } from '../core/toast.service';
-import { cleanHtml, dateLabel } from '../core/format';
+import { dateLabel } from '../core/format';
+import { cleanHtml } from '../core/html';
 import { Channel, MessageDetail, channelTitle, statusLabel } from '../core/models';
 
 @Component({

@@ -1,5 +1,5 @@
 import { Component, ElementRef, HostListener, model, signal, viewChild } from '@angular/core';
-import { cleanHtml } from '../core/format';
+import { cleanHtml } from '../core/html';
 import { VARS } from '../core/models';
 import { IconComponent } from './icon.component';
 import { Baseline, Bold, Braces, ChevronDown, Eraser, Italic, Link, List, ListOrdered, Underline } from './icons';

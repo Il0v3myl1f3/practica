@@ -82,6 +82,6 @@ Măsurat cu `bash docs/benchmark/front.sh <eticheta>` (linii din `frontend/src`,
 | Linii (total `frontend/src`) | 6.317 | 6.187 |
 | `people.component.ts` | 1.382 | 864 |
 | Bundle inițial | 298,2 kB | 296,4 kB |
-| Toate fișierele JS + CSS | 494,1 kB | 521,3 kB |
+| Toate fișierele JS + CSS | 494,1 kB | 521,4 kB |
 
-Totalul de linii scade puțin: dialogul comun Telegram/Discord (`channel-link.component.ts`) și paginarea (`pager.component.ts`) sunt fișiere noi. Bundle-ul total crește cu ~27 kB din cauza DOMPurify, care se încarcă doar cu ecranele care afișează HTML salvat, nu la pornire.
+Totalul de linii scade puțin: dialogul comun Telegram/Discord (`channel-link.component.ts`) și paginarea (`pager.component.ts`) sunt fișiere noi. Bundle-ul total crește cu ~27 kB din cauza DOMPurify, care se încarcă doar cu editorul și cu detaliul mesajului trimis (`core/html.ts`), nu la pornire.

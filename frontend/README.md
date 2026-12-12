@@ -31,7 +31,7 @@ nu e nevoie de CORS. În producție, frontendul și `/api` trebuie servite de pe
 aceeași origine (de exemplu, în spatele aceluiași reverse proxy).
 
 HTML-ul mesajelor și al șabloanelor trece prin DOMPurify (`cleanHtml` din
-`core/format.ts`) înainte să ajungă în pagină: îl poate scrie oricine din
+`core/html.ts`) înainte să ajungă în pagină: îl poate scrie oricine din
 organizație sau poate veni dintr-o arhivă importată.
 
 ## design/
