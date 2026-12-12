@@ -18,6 +18,10 @@ public final class MessageTemplateException extends EntityErrorException {
         return new MessageTemplateException(HttpStatus.BAD_REQUEST, "Exista deja un sablon cu acest nume.", "nameexists");
     }
 
+    public static MessageTemplateException noFile() {
+        return new MessageTemplateException(HttpStatus.BAD_REQUEST, "Nu ai ales niciun fisier.", "nofile");
+    }
+
     public static MessageTemplateException invalidArchive() {
         return new MessageTemplateException(HttpStatus.BAD_REQUEST, "Fisierul nu este o arhiva ZIP valida.", "invalidarchive");
     }

@@ -1,5 +1,10 @@
 package md.mud.notificari.service.app;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +30,16 @@ public final class AppDtos {
 
     public record GroupView(Long id, String name, long count) {}
 
-    public record TemplateView(Long id, String name, String description, String subject, String body) {}
+    /** Si cerere: create/update/import de sabloane trimit aceeasi forma. Limitele sunt ale coloanelor. */
+    public record TemplateView(
+        Long id,
+        @NotBlank(message = "Numele sablonului este obligatoriu.")
+        @Size(max = 120, message = "Numele sablonului are cel mult 120 de caractere.")
+        String name,
+        @Size(max = 500, message = "Descrierea are cel mult 500 de caractere.") String description,
+        @Size(max = 200, message = "Subiectul are cel mult 200 de caractere.") String subject,
+        String body
+    ) {}
 
     public record MessageView(
         Long id,
@@ -86,25 +100,42 @@ public final class AppDtos {
 
     // ------------------------------------------------------------- requests
 
+    /** Limitele sunt ale coloanelor din recipient, recipient_group si recipient_channel. */
     public record RecipientUpsert(
+        @NotBlank(message = "Prenumele este obligatoriu.")
+        @Size(max = 60, message = "Prenumele are cel mult 60 de caractere.")
         String firstName,
-        String lastName,
+        @NotBlank(message = "Numele este obligatoriu.") @Size(max = 60, message = "Numele are cel mult 60 de caractere.") String lastName,
+        @NotBlank(message = "Emailul este obligatoriu.")
+        @Size(max = 254, message = "Emailul are cel mult 254 de caractere.")
+        @Pattern(regexp = "^\\s*[^\\s@]+@[^\\s@]+\\.[^\\s@]+\\s*$", message = "Emailul nu este valid.")
         String email,
+        @NotBlank(message = "Grupul este obligatoriu.")
+        @Size(max = 80, message = "Numele grupului are cel mult 80 de caractere.")
         String group,
-        String telegramChatId,
-        String discordUserId
+        @Size(max = 254, message = "Adresa are cel mult 254 de caractere.") String telegramChatId,
+        @Size(max = 254, message = "Adresa are cel mult 254 de caractere.") String discordUserId
     ) {}
 
-    public record GroupUpsert(String name) {}
+    public record GroupUpsert(
+        @NotBlank(message = "Numele grupului este obligatoriu.")
+        @Size(max = 80, message = "Numele grupului are cel mult 80 de caractere.")
+        String name
+    ) {}
 
-    public record AttachmentPayload(String fileName, String contentType, String dataBase64) {}
+    /** {@code dataBase64} e un data URL; 7.000.000 de caractere inseamna ~5 MB decodat. */
+    public record AttachmentPayload(
+        @NotBlank(message = "Imaginea nu are nume.") @Size(max = 255, message = "Numele imaginii are cel mult 255 de caractere.") String fileName,
+        @Pattern(regexp = "image/.+", message = "Se pot atasa doar imagini.") String contentType,
+        @NotBlank(message = "Imaginea e goala.") @Size(max = 7_000_000, message = "O imagine poate avea cel mult 5 MB.") String dataBase64
+    ) {}
 
     public record ComposePayload(
-        String subject,
+        @Size(max = 200, message = "Subiectul are cel mult 200 de caractere.") String subject,
         String bodyHtml,
         List<String> channels,
         Long templateId,
-        List<AttachmentPayload> attachments
+        @Size(max = 10, message = "Poti atasa cel mult 10 imagini.") List<@Valid AttachmentPayload> attachments
     ) {}
 
     /**
@@ -112,7 +143,7 @@ public final class AppDtos {
      * should actually go out on — the per-person resolution of a channel conflict.
      */
     public record SendPayload(
-        ComposePayload message,
+        @NotNull(message = "Mesajul lipseste.") @Valid ComposePayload message,
         List<Long> recipientIds,
         Map<Long, List<String>> channelOverrides
     ) {}

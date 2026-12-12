@@ -298,7 +298,7 @@ Singura sursă de adevăr despre ce pleacă real și ce e simulat.
 ## 3. API REST
 
 Ambele endpointuri cer autentificare (`/api/**` e `authenticated()` în
-`config/SecurityConfiguration.java`). Sunt definite în `web/rest/AppResource.java`
+`config/SecurityConfiguration.java`). Sunt definite în `web/rest/MessageAppResource.java`
 și sunt scoped automat pe organizația utilizatorului autentificat.
 
 ### 3.1 Autentificare
@@ -396,6 +396,10 @@ Statusul mesajului se calculează din livrări: fără eșecuri → `SENT`; făr
 | 400 | `error.norecipient` | `recipientIds` gol |
 | 404 | `error.notfound` | mesajul nu există sau e al altei organizații |
 | 409 | `error.sendingdisabled` | `application.messaging.enabled: false` |
+| 400 | `error.invalidchannel` | un canal din `channels` nu există (`"FAX"`) |
+| 400 | `error.attachmentstoolarge` | imaginile depășesc împreună 20 MB |
+| 400 | `error.invalidattachment` | o imagine nu e Base64 valid |
+| 400 | `error.validation` | o adnotare Bean Validation din `AppDtos` (vezi mai jos) |
 
 Corpul e `ProblemDetail` (RFC 7807), extins de JHipster:
 
@@ -419,10 +423,13 @@ Corpul e `ProblemDetail` (RFC 7807), extins de JHipster:
 > suprascrie. `core/toast.service.ts` citește `detail ?? message`, deci
 > utilizatorul vede propoziția, nu cheia.
 
-Validările de tip „câmp obligatoriu" din service layer aruncă
-`IllegalArgumentException` și au **altă formă**, produsă de handler-ul din
-`AppResource.java:181`: `{ "message": "<text românesc>" }`. Acolo textul *este*
-afișabil.
+Câmpurile din cereri sunt validate cu Bean Validation, prin adnotările de pe
+record-urile din `service/app/AppDtos.java` (`@NotBlank`, `@Size` cu limitele
+coloanelor, `@Pattern` pentru email și tipul imaginilor). Forma e tot
+`ProblemDetail`, cu `"message": "error.validation"`, lista `fieldErrors` și, în
+`detail`, mesajul în română al primului câmp greșit (de exemplu „Prenumele are
+cel mult 60 de caractere."). Importurile (`/recipients/bulk`,
+`/templates/import`) nu resping cererea: rândurile invalide se sar.
 
 ### 3.6 Conectarea chat-urilor de Telegram
 
@@ -653,7 +660,7 @@ trimiterea.
 
 Despărțirea în bean-uri separate nu e de stil, e funcțională: `@Transactional` pe
 o metodă a aceluiași bean **nu e interceptat** de proxy. Pentru același motiv,
-`SendCoordinator` e o clasă aparte: `AppService` e `@Transactional` la nivel de
+`SendCoordinator` e o clasă aparte: `MessageAppService` e `@Transactional` la nivel de
 clasă, deci nu poate el să declanșeze trimiterea inline fără să readucă SMTP-ul
 în tranzacție.
 
@@ -761,7 +768,7 @@ Scrise explicit, ca să nu fie luate drept defecte:
 ## 5. Cum adaugi un canal real
 
 Un provider nou e **o clasă nouă plus două linii de yaml**. Nu se modifică
-`AppService`, `SendCoordinator`, dispecerul sau vreun DTO. Mock-ul existent rămâne
+`MessageAppService`, `SendCoordinator`, dispecerul sau vreun DTO. Mock-ul existent rămâne
 la locul lui — nu se înlocuiește, doar nu mai e selectat.
 
 Modelul de urmat e `service/messaging/telegram/` — providerul `telegram-bot`, scris

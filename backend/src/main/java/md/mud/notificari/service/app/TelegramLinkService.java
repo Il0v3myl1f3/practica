@@ -3,16 +3,12 @@ package md.mud.notificari.service.app;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import md.mud.notificari.domain.Recipient;
 import md.mud.notificari.domain.RecipientChannel;
 import md.mud.notificari.domain.enumeration.Channel;
 import md.mud.notificari.errors.RecipientException;
-import md.mud.notificari.repository.app.AppRecipientChannelRepository;
-import md.mud.notificari.repository.app.AppRecipientRepository;
 import md.mud.notificari.service.app.AppDtos.TelegramContact;
 import md.mud.notificari.service.app.AppDtos.TelegramDirectory;
 import md.mud.notificari.service.app.AppDtos.TelegramLink;
@@ -38,22 +34,16 @@ public class TelegramLinkService {
     private static final Logger LOG = LoggerFactory.getLogger(TelegramLinkService.class);
     private static final String PROVIDER = "telegram-bot";
 
-    private final TenantService tenant;
-    private final AppRecipientRepository recipients;
-    private final AppRecipientChannelRepository channels;
+    private final RecipientAppService recipientApp;
     private final TelegramClient client;
     private final ChannelSenderRegistry registry;
 
     public TelegramLinkService(
-        TenantService tenant,
-        AppRecipientRepository recipients,
-        AppRecipientChannelRepository channels,
+        RecipientAppService recipientApp,
         TelegramClient client,
         ChannelSenderRegistry registry
     ) {
-        this.tenant = tenant;
-        this.recipients = recipients;
-        this.channels = channels;
+        this.recipientApp = recipientApp;
         this.client = client;
         this.registry = registry;
     }
@@ -61,8 +51,7 @@ public class TelegramLinkService {
     @Transactional(readOnly = true)
     public TelegramDirectory directory() {
         requireActiveProvider();
-        Long orgId = tenant.currentOrganization().getId();
-        Map<String, RecipientChannel> linked = linkedByAddress(orgId);
+        Map<String, RecipientChannel> linked = recipientApp.linkedAddresses(Channel.TELEGRAM);
 
         String botUsername;
         List<TelegramUpdates.Update> updates;
@@ -80,32 +69,13 @@ public class TelegramLinkService {
         return new TelegramDirectory(botUsername, contacts);
     }
 
-    @Transactional
     public void link(TelegramLink request) {
         requireActiveProvider();
         String chatId = request.chatId() == null ? "" : request.chatId().trim();
         if (chatId.isEmpty()) {
             throw RecipientException.invalidChatId();
         }
-        Long orgId = tenant.currentOrganization().getId();
-        Recipient recipient = recipients
-            .findByIdAndOrganizationId(request.recipientId(), orgId)
-            .orElseThrow(() -> RecipientException.notFound(request.recipientId()));
-
-        RecipientChannel existing = linkedByAddress(orgId).get(chatId);
-        if (existing != null && !existing.getRecipient().getId().equals(recipient.getId())) {
-            throw RecipientException.chatIdAlreadyLinked(fullName(existing.getRecipient()));
-        }
-
-        RecipientChannel row = channels
-            .findByRecipientId(recipient.getId())
-            .stream()
-            .filter(c -> c.getChannel() == Channel.TELEGRAM)
-            .findFirst()
-            .orElseGet(() -> new RecipientChannel().channel(Channel.TELEGRAM).recipient(recipient));
-        // verified = true: chat ID-ul nu e scris de mana, vine din mesajul primit de bot.
-        channels.save(row.address(chatId).active(true).verified(true));
-        LOG.debug("Chat {} legat la destinatarul {}", chatId, recipient.getId());
+        recipientApp.linkAddress(Channel.TELEGRAM, chatId, request.recipientId());
     }
 
     /**
@@ -117,16 +87,6 @@ public class TelegramLinkService {
         if (!PROVIDER.equals(active)) {
             throw RecipientException.telegramNotActive(active);
         }
-    }
-
-    private Map<String, RecipientChannel> linkedByAddress(Long orgId) {
-        Map<String, RecipientChannel> byAddress = new HashMap<>();
-        for (RecipientChannel row : channels.findAllForOrganizationAndChannel(orgId, Channel.TELEGRAM)) {
-            if (row.getAddress() != null && !row.getAddress().isBlank()) {
-                byAddress.put(row.getAddress().trim(), row);
-            }
-        }
-        return byAddress;
     }
 
     /** Un chat apare o singura data, cu ultimul mesaj primit de la el. */
@@ -154,17 +114,12 @@ public class TelegramLinkService {
                     message.text(),
                     at,
                     existing == null ? null : existing.getRecipient().getId(),
-                    existing == null ? null : fullName(existing.getRecipient())
+                    existing == null ? null : RecipientAppService.fullName(existing.getRecipient())
                 )
             );
         }
         List<TelegramContact> contacts = new ArrayList<>(byChatId.values());
         contacts.sort(Comparator.comparing(TelegramContact::lastAt, Comparator.nullsLast(Comparator.reverseOrder())));
         return contacts;
-    }
-
-    private static String fullName(Recipient r) {
-        String name = ((r.getFirstName() == null ? "" : r.getFirstName()) + " " + (r.getLastName() == null ? "" : r.getLastName())).trim();
-        return name.isEmpty() ? r.getEmail() : name;
     }
 }

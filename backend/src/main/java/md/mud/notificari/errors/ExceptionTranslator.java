@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -52,6 +54,19 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
 
     private static final Logger LOG = LoggerFactory.getLogger(ExceptionTranslator.class);
 
+    /**
+     * Indecsii unici din changelog-ul 20261212100000, cu eroarea pe care o vede omul.
+     * Verificarea din Java prinde aproape tot; aici ajung doar cursele dintre doua request-uri.
+     */
+    private static final Map<String, Supplier<EntityErrorException>> UNIQUE_INDEXES = Map.of(
+        "ux_recipient__org_email",
+        RecipientException::emailAlreadyUsed,
+        "ux_recipient_group__org_name",
+        GroupException::nameAlreadyUsed,
+        "ux_message_template__org_name",
+        MessageTemplateException::nameAlreadyUsed
+    );
+
     @Value("${jhipster.clientApp.name:notificariMud}")
     private String applicationName;
 
@@ -62,8 +77,9 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler
-    public ResponseEntity<Object> handleAnyException(Throwable ex, NativeWebRequest request) {
-        LOG.debug("Converting Exception to Problem Details:", ex);
+    public ResponseEntity<Object> handleAnyException(Throwable original, NativeWebRequest request) {
+        Throwable ex = translateUniqueViolation(original);
+        LOG.debug("Converting Exception to Problem Details:", original);
         ProblemDetailWithCause pdCause = wrapAndCustomizeProblem(ex, request);
         return handleExceptionInternal((Exception) ex, pdCause, buildHeaders(ex), HttpStatusCode.valueOf(pdCause.getStatus()), request);
     }
@@ -80,6 +96,18 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     ) {
         body = body == null ? wrapAndCustomizeProblem(ex, (NativeWebRequest) request) : body;
         return super.handleExceptionInternal(ex, body, headers, statusCode, request);
+    }
+
+    private static Throwable translateUniqueViolation(Throwable ex) {
+        if (ex instanceof DataIntegrityViolationException e) {
+            String cause = String.valueOf(e.getMostSpecificCause().getMessage());
+            for (Map.Entry<String, Supplier<EntityErrorException>> index : UNIQUE_INDEXES.entrySet()) {
+                if (cause.contains(index.getKey())) {
+                    return index.getValue().get();
+                }
+            }
+        }
+        return ex;
     }
 
     protected ProblemDetailWithCause wrapAndCustomizeProblem(Throwable ex, NativeWebRequest request) {
@@ -195,6 +223,8 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
     }
 
     private String getCustomizedErrorDetails(Throwable err) {
+        // Mesajul in romana din adnotare: frontendul afiseaza "detail" ca atare.
+        if (err instanceof MethodArgumentNotValidException e && e.getFieldError() != null) return e.getFieldError().getDefaultMessage();
         Collection<String> activeProfiles = List.of(env.getActiveProfiles());
         if (activeProfiles.contains(JHipsterConstants.SPRING_PROFILE_PRODUCTION)) {
             if (err instanceof HttpMessageConversionException) return "Unable to convert http message";

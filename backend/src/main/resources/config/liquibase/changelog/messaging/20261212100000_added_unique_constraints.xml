@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Regulile de unicitate pana acum erau doar in Java (find... apoi save), deci
+        doua request-uri simultane treceau amandoua de verificare. Fisierul sta in
+        folderul messaging, inclus ultimul din master.xml, pentru ca atinge tabele
+        din toate cele trei foldere.
+    -->
+
+    <!-- Un user are o singura organizatie (TenantService); opreste dubla creare la primul login. -->
+    <changeSet id="20261212100000-1" author="dev">
+        <addUniqueConstraint tableName="membership" columnNames="user_id" constraintName="ux_membership__user_id"/>
+    </changeSet>
+
+    <!--
+        Doar PostgreSQL: H2 nu are indecsi partiali sau pe expresii. lower() pentru ca
+        verificarea din Java e IgnoreCase; "archived_at is null" pentru ca un destinatar
+        arhivat isi pastreaza emailul, iar altul nou il poate refolosi. Numele indecsilor
+        sunt traduse in mesaje in ExceptionTranslator.UNIQUE_INDEXES.
+    -->
+    <changeSet id="20261212100000-2" author="dev" dbms="postgresql">
+        <sql>
+            create unique index ux_recipient__org_email on recipient (organization_id, lower(email)) where archived_at is null;
+            create unique index ux_recipient_group__org_name on recipient_group (organization_id, lower(name));
+            create unique index ux_message_template__org_name on message_template (organization_id, lower(name));
+        </sql>
+    </changeSet>
+</databaseChangeLog>

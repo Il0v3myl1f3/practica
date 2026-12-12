@@ -10,18 +10,18 @@ import org.springframework.stereotype.Service;
  * Punctul unic de intrare pentru trimitere, si locul unde se decide daca
  * mesajul pleaca asincron sau pe loc.
  *
- * Deliberat <b>fara</b> {@code @Transactional}: {@link AppService} e tranzactional
+ * Deliberat <b>fara</b> {@code @Transactional}: {@link MessageAppService} e tranzactional
  * la nivel de clasa, deci nu poate face el dispecerizarea inline - ar readuce
  * apelul SMTP in tranzactie, iar un auto-apel nici nu ar fi interceptat de proxy.
  */
 @Service
 public class SendCoordinator {
 
-    private final AppService app;
+    private final MessageAppService app;
     private final InlineDeliveryRunner inlineRunner;
     private final ApplicationProperties properties;
 
-    public SendCoordinator(AppService app, InlineDeliveryRunner inlineRunner, ApplicationProperties properties) {
+    public SendCoordinator(MessageAppService app, InlineDeliveryRunner inlineRunner, ApplicationProperties properties) {
         this.app = app;
         this.inlineRunner = inlineRunner;
         this.properties = properties;
