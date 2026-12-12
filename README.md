@@ -51,11 +51,8 @@ Organization ─┬─ Membership ── User
                           └─ MessageAttachment
 ```
 
-Regenerare după modificarea modelului:
-
-```bash
-cd backend && npx jhipster jdl app.jdl
-```
+Modelul nu se mai regenerează din `app.jdl`; vezi
+[`backend/README.md`](backend/README.md#modelul-de-date).
 
 ## Prototipul
 

@@ -35,14 +35,7 @@ adrese reale, alese de tine.
   `GET /api/app/messages/{id}/status` (starea trimiterii) și
   `GET /api/app/telegram/contacts` + `POST /api/app/telegram/link` (chat ID-urile
   celor care au scris botului, și legarea lor la destinatari)
-- `/api/organizations`, `/api/recipients`, `/api/recipient-groups`,
-  `/api/recipient-channels`, `/api/message-templates`, `/api/messages`,
-  `/api/message-channels`, `/api/message-recipients`, `/api/message-attachments`
-  — CRUD-ul generat, rămas pentru uz administrativ
 - `/v3/api-docs` — OpenAPI; `/management/health` — health check
-
-`Recipient` și `Message` au filtrare pe criterii (`?email.contains=`,
-`?status.equals=SENT`) prin query service-urile generate.
 
 ## Trimiterea notificărilor
 
@@ -53,15 +46,14 @@ Livrările trec printr-o coadă asincronă cu retry, iar providerul fiecărui ca
 
 ## Modelul de date
 
-`app.jdl` este sursa de adevăr. După ce îl modifici:
+`app.jdl` descrie modelul, dar **nu se mai regenerează**: generatorul ar recrea
+CRUD-ul generat pe entități (`/api/recipients`, `/api/messages` etc.), care a fost
+scos fiindcă expunea datele tuturor organizațiilor oricărui utilizator logat.
 
-```bash
-npx jhipster jdl app.jdl
-```
-
-Regenerarea suprascrie entitățile, DTO-urile și mapper-ele, dar **nu** șterge
-codul scris de tine în alte clase. Fișierele din `.jhipster/` țin starea
-entităților — nu le șterge.
+O schimbare de model înseamnă un changelog Liquibase nou în
+`src/main/resources/config/liquibase/changelog/` plus editarea entității din
+`domain/` — așa au fost făcute `added_delivery_queue_to_MessageRecipient` și
+`added_archived_at_to_Recipient`.
 
 La finalul `app.jdl` sunt listate regulile de business care nu se pot exprima în
 JDL și trebuie scrise manual în service layer.
@@ -70,7 +62,9 @@ JDL și trebuie scrise manual în service layer.
 
 Proiect de practică, fără deploy real: am eliminat Prometheus, Grafana, JHipster
 Control Center, Sonar, JaCoCo, checkstyle/nohttp, jib (build de imagini Docker),
-`.devcontainer/` și tot stratul npm (husky, prettier, lint-staged).
+`.devcontainer/` și tot stratul npm (husky, prettier, lint-staged). Ulterior a fost
+scos și CRUD-ul generat pe entități (resurse, servicii, DTO-uri, mapper-e,
+criteria): clientul folosește doar `/api/app/**`.
 
 Testele generate au fost șterse, dar **infrastructura de test a rămas**:
 adnotarea `@IntegrationTest`, testcontainers și `src/test/resources/`. Poți scrie

@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import md.mud.notificari.errors.MessageTemplateException;
 import md.mud.notificari.service.app.AppDtos.TemplateView;
 import org.junit.jupiter.api.Test;
 
@@ -83,10 +84,10 @@ class TemplateArchiveServiceTest {
     @Test
     void arhivaFaraHtmlSauFisierStricatSuntRespinse() {
         assertThatThrownBy(() -> service.read(new ByteArrayInputStream(zipOf("citeste-ma.txt", "nimic"))))
-            .isInstanceOf(IllegalArgumentException.class);
+            .isInstanceOf(MessageTemplateException.class);
 
         assertThatThrownBy(() -> service.read(new ByteArrayInputStream("nu sunt o arhiva".getBytes(StandardCharsets.UTF_8))))
-            .isInstanceOf(IllegalArgumentException.class);
+            .isInstanceOf(MessageTemplateException.class);
     }
 
     private static byte[] zipOf(String name, String content) {
