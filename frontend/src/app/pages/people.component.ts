@@ -5,15 +5,14 @@ import { ApiService } from '../core/api.service';
 import { Store } from '../core/store';
 import { ToastService, errorText } from '../core/toast.service';
 import { COL, EMAIL_RE, downloadCsv, findColumn, parseCsv } from '../core/csv';
-import { pagerItems, plural } from '../core/format';
+import { plural } from '../core/format';
 import { DiscordDirectory, DiscordMember, Recipient, RecipientUpsert, TelegramContact } from '../core/models';
 import { IconComponent } from '../shared/icon.component';
+import { PagerComponent, pageOf } from '../shared/pager.component';
 import { SelectComponent, SelectOption } from '../shared/select.component';
 import {
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Ellipsis,
   Pencil,
@@ -48,7 +47,7 @@ type EditTarget = { scope: 'people'; id: number | null } | { scope: 'staged'; ke
 @Component({
   selector: 'app-people',
   standalone: true,
-  imports: [FormsModule, IconComponent, SelectComponent],
+  imports: [FormsModule, IconComponent, SelectComponent, PagerComponent],
   template: `
     @if (staged() !== null) {
       <!-- Verificarea importului: randurile citite din fisier, editabile inainte de a fi scrise. -->
@@ -191,20 +190,7 @@ type EditTarget = { scope: 'people'; id: number | null } | { scope: 'staged'; ke
           }
         </div>
 
-        <div class="pager">
-          <span>{{ rangeLabel() }}</span>
-          <div class="pager-items">
-            <button type="button" class="pager-item" [disabled]="page() === 0" (click)="page.set(page() - 1)"><app-icon [icon]="I.ChevronLeft" [size]="16" /></button>
-            @for (p of pages(); track $index) {
-              @if (p === '…') {
-                <span class="pager-item" style="cursor:default">…</span>
-              } @else {
-                <button type="button" class="pager-item" [class.on]="p === page()" (click)="page.set(+p)">{{ +p + 1 }}</button>
-              }
-            }
-            <button type="button" class="pager-item" [disabled]="page() >= pageCount() - 1" (click)="page.set(page() + 1)"><app-icon [icon]="I.ChevronRight" [size]="16" /></button>
-          </div>
-        </div>
+        <app-pager [total]="filtered().length" [size]="PAGE" [(page)]="page" empty="Nicio persoană" noun="persoane" />
       </section>
     }
 
@@ -599,8 +585,6 @@ export class PeopleComponent {
     Download,
     Plus,
     Pencil,
-    ChevronLeft,
-    ChevronRight,
     ChevronDown,
     Send,
     Check,
@@ -613,6 +597,7 @@ export class PeopleComponent {
   readonly q = signal('');
   readonly groupFilter = signal('');
   readonly page = signal(0);
+  readonly PAGE = PAGE;
   /** Meniul deschis din bara: legarea canalelor sau import/export. */
   readonly openMenu = signal<'channel' | 'more' | null>(null);
 
@@ -666,19 +651,7 @@ export class PeopleComponent {
       .filter(p => (!g || p.group === g) && (!q || `${p.name} ${p.email} ${p.group}`.toLowerCase().includes(q)));
   });
 
-  pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / PAGE)));
-  slice = computed(() => {
-    const p = Math.min(this.page(), this.pageCount() - 1);
-    return this.filtered().slice(p * PAGE, p * PAGE + PAGE);
-  });
-  pages = computed(() => pagerItems(Math.min(this.page(), this.pageCount() - 1), this.pageCount()));
-
-  rangeLabel = computed(() => {
-    const total = this.filtered().length;
-    if (!total) return 'Nicio persoană';
-    const p = Math.min(this.page(), this.pageCount() - 1);
-    return `${p * PAGE + 1}–${Math.min(total, p * PAGE + PAGE)} din ${total} persoane`;
-  });
+  slice = computed(() => pageOf(this.filtered(), this.page(), PAGE));
 
   filtersActive = computed(() => !!this.groupFilter() || !!this.q().trim());
 

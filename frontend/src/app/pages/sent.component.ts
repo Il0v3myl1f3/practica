@@ -2,11 +2,12 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Store } from '../core/store';
-import { dateLabel, pagerItems } from '../core/format';
+import { dateLabel } from '../core/format';
 import { CHANNELS, Channel, MessageStatus, channelTitle, statusLabel } from '../core/models';
 import { IconComponent } from '../shared/icon.component';
+import { PagerComponent, pageOf } from '../shared/pager.component';
 import { SelectComponent, SelectOption } from '../shared/select.component';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search } from '../shared/icons';
+import { ArrowDown, ArrowUp, Search } from '../shared/icons';
 
 const PAGE = 6;
 const COLS = 'minmax(180px, 2.2fr) 130px 100px 140px 100px';
@@ -14,7 +15,7 @@ const COLS = 'minmax(180px, 2.2fr) 130px 100px 140px 100px';
 @Component({
   selector: 'app-sent',
   standalone: true,
-  imports: [FormsModule, IconComponent, SelectComponent],
+  imports: [FormsModule, IconComponent, SelectComponent, PagerComponent],
   template: `
     <section class="shell">
       <div class="toolbar">
@@ -76,20 +77,7 @@ const COLS = 'minmax(180px, 2.2fr) 130px 100px 140px 100px';
         }
       </div>
 
-      <div class="pager">
-        <span>{{ rangeLabel() }}</span>
-        <div class="pager-items">
-          <button type="button" class="pager-item" [disabled]="page() === 0" (click)="page.set(page() - 1)"><app-icon [icon]="I.ChevronLeft" [size]="16" /></button>
-          @for (p of pages(); track $index) {
-            @if (p === '…') {
-              <span class="pager-item" style="cursor:default">…</span>
-            } @else {
-              <button type="button" class="pager-item" [class.on]="p === page()" (click)="page.set(+p)">{{ +p + 1 }}</button>
-            }
-          }
-          <button type="button" class="pager-item" [disabled]="page() >= pageCount() - 1" (click)="page.set(page() + 1)"><app-icon [icon]="I.ChevronRight" [size]="16" /></button>
-        </div>
-      </div>
+      <app-pager [total]="filtered().length" [size]="PAGE" [(page)]="page" empty="Nicio trimitere" noun="trimiteri" />
     </section>
   `,
   styles: [
@@ -123,12 +111,13 @@ export class SentComponent {
   readonly title = channelTitle;
   readonly date = dateLabel;
 
-  readonly I = { Search, ChevronLeft, ChevronRight };
+  readonly I = { Search };
 
   readonly q = signal('');
   readonly chFilter = signal<string>('');
   readonly statusFilter = signal<string>('');
   readonly page = signal(0);
+  readonly PAGE = PAGE;
   readonly sortKey = signal<'subject' | 'count' | 'date'>('date');
   readonly sortDir = signal<'asc' | 'desc'>('desc');
 
@@ -154,19 +143,7 @@ export class SentComponent {
     });
   });
 
-  pageCount = computed(() => Math.max(1, Math.ceil(this.filtered().length / PAGE)));
-  slice = computed(() => {
-    const p = Math.min(this.page(), this.pageCount() - 1);
-    return this.filtered().slice(p * PAGE, p * PAGE + PAGE);
-  });
-  pages = computed(() => pagerItems(Math.min(this.page(), this.pageCount() - 1), this.pageCount()));
-
-  rangeLabel = computed(() => {
-    const total = this.filtered().length;
-    if (!total) return 'Nicio trimitere';
-    const p = Math.min(this.page(), this.pageCount() - 1);
-    return `${p * PAGE + 1}–${Math.min(total, p * PAGE + PAGE)} din ${total} trimiteri`;
-  });
+  slice = computed(() => pageOf(this.filtered(), this.page(), PAGE));
 
   filtersActive = computed(() => !!this.chFilter() || !!this.statusFilter() || !!this.q().trim());
 
