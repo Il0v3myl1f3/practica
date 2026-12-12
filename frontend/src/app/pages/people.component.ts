@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { Store } from '../core/store';
-import { ToastService } from '../core/toast.service';
+import { ToastService, errorText } from '../core/toast.service';
 import { COL, EMAIL_RE, downloadCsv, findColumn, parseCsv } from '../core/csv';
 import { pagerItems, plural } from '../core/format';
 import { DiscordDirectory, DiscordMember, Recipient, RecipientUpsert, TelegramContact } from '../core/models';
@@ -843,7 +843,7 @@ export class PeopleComponent {
       this.store.loadGroups();
       this.toast.show(target.id ? 'Destinatar actualizat.' : 'Destinatar adăugat.');
     };
-    const fail = (e: unknown) => this.editError.set(errMessage(e));
+    const fail = (e: unknown) => this.editError.set(errorText(e, 'Salvarea nu a reușit.'));
     if (target.id) {
       this.api.updateRecipient(target.id, f).subscribe({ next: done, error: fail });
     } else {
@@ -891,7 +891,7 @@ export class PeopleComponent {
       },
       error: e => {
         this.contacts.set([]);
-        this.tgError.set(errMessage(e, 'Contactele botului nu au putut fi citite.'));
+        this.tgError.set(errorText(e, 'Contactele botului nu au putut fi citite.'));
         this.tgLoading.set(false);
       },
     });
@@ -915,7 +915,7 @@ export class PeopleComponent {
       },
       error: e => {
         this.linking.set(null);
-        this.tgError.set(errMessage(e, 'Legarea nu a reușit.'));
+        this.tgError.set(errorText(e, 'Legarea nu a reușit.'));
       },
     });
   }
@@ -945,7 +945,7 @@ export class PeopleComponent {
         },
         error: e => {
           this.linking.set(null);
-          this.tgError.set(errMessage(e, 'Legarea nu a reușit.'));
+          this.tgError.set(errorText(e, 'Legarea nu a reușit.'));
         },
       });
     };
@@ -975,7 +975,7 @@ export class PeopleComponent {
       },
       error: e => {
         this.linking.set(null);
-        this.tgError.set(errMessage(e, 'Dezlegarea nu a reușit.'));
+        this.tgError.set(errorText(e, 'Dezlegarea nu a reușit.'));
       },
     });
   }
@@ -1004,7 +1004,7 @@ export class PeopleComponent {
       },
       error: e => {
         this.members.set([]);
-        this.dcError.set(errMessage(e, 'Membrii serverului nu au putut fi citiți.'));
+        this.dcError.set(errorText(e, 'Membrii serverului nu au putut fi citiți.'));
         this.dcLoading.set(false);
       },
     });
@@ -1028,7 +1028,7 @@ export class PeopleComponent {
       },
       error: e => {
         this.dcLinking.set(null);
-        this.dcError.set(errMessage(e, 'Legarea nu a reușit.'));
+        this.dcError.set(errorText(e, 'Legarea nu a reușit.'));
       },
     });
   }
@@ -1055,7 +1055,7 @@ export class PeopleComponent {
         },
         error: e => {
           this.dcLinking.set(null);
-          this.dcError.set(errMessage(e, 'Legarea nu a reușit.'));
+          this.dcError.set(errorText(e, 'Legarea nu a reușit.'));
         },
       });
     };
@@ -1085,7 +1085,7 @@ export class PeopleComponent {
       },
       error: e => {
         this.dcLinking.set(null);
-        this.dcError.set(errMessage(e, 'Dezlegarea nu a reușit.'));
+        this.dcError.set(errorText(e, 'Dezlegarea nu a reușit.'));
       },
     });
   }
@@ -1373,10 +1373,4 @@ function resolveDiscordId(raw: string, members: DiscordMember[]): string {
   const byUsername = members.filter(m => m.username?.toLowerCase() === needle);
   const matches = byUsername.length ? byUsername : members.filter(m => m.name.trim().toLowerCase() === needle);
   return matches.length === 1 ? matches[0].userId : '';
-}
-
-/** `detail` e textul în română; `message` e doar cheia erorii (vezi ToastService). */
-function errMessage(e: unknown, fallback = 'Salvarea nu a reușit.'): string {
-  const body = (e as { error?: { message?: string; detail?: string } })?.error;
-  return body?.detail ?? body?.message ?? fallback;
 }

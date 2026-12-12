@@ -52,7 +52,14 @@ public final class AppDtos {
         int images
     ) {}
 
-    public record MessageDetail(MessageView summary, String bodyHtml, List<String> recipientNames) {}
+    /** {@code templateId} si {@code attachments} permit reluarea unei ciorne sau retrimiterea fara sa se piarda imaginile. */
+    public record MessageDetail(
+        MessageView summary,
+        String bodyHtml,
+        List<String> recipientNames,
+        Long templateId,
+        List<AttachmentPayload> attachments
+    ) {}
 
     public record OverviewView(
         long totalSent,

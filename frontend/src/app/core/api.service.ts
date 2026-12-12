@@ -132,6 +132,11 @@ export class ApiService {
     return this.http.post<MessageView>(`/api/app/drafts`, body);
   }
 
+  /** Înlocuiește ciorna întreagă; răspunsul are un id nou. */
+  updateDraft(id: number, body: ComposePayload): Observable<MessageView> {
+    return this.http.put<MessageView>(`/api/app/drafts/${id}`, body);
+  }
+
   deleteDraft(id: number): Observable<void> {
     return this.http.delete<void>(`/api/app/drafts/${id}`);
   }

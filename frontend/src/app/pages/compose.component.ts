@@ -33,10 +33,10 @@ import { Check, ImagePlus, X } from '../shared/icons';
         <div class="field">
           <span>Imagini</span>
           <div class="images">
-            @for (img of c.attachments(); track img.url) {
+            @for (img of c.attachments(); track $index) {
               <div class="thumb">
-                <img [src]="img.url" [alt]="img.fileName" />
-                <button type="button" class="x" (click)="removeImage(img.url)" title="Șterge">
+                <img [src]="img.dataBase64" [alt]="img.fileName" />
+                <button type="button" class="x" (click)="removeImage($index)" title="Șterge">
                   <app-icon [icon]="I.X" [size]="13" [stroke]="2.5" />
                 </button>
               </div>
@@ -191,30 +191,24 @@ export class ComposeComponent {
         const dataUrl = String(reader.result ?? '');
         this.c.attachments.set([
           ...this.c.attachments(),
-          { fileName: f.name, contentType: f.type || 'application/octet-stream', dataBase64: dataUrl, url: dataUrl },
+          { fileName: f.name, contentType: f.type || 'application/octet-stream', dataBase64: dataUrl },
         ]);
       };
       reader.readAsDataURL(f);
     });
   }
 
-  removeImage(url: string): void {
-    this.c.attachments.set(this.c.attachments().filter(a => a.url !== url));
+  removeImage(index: number): void {
+    this.c.attachments.set(this.c.attachments().filter((_, i) => i !== index));
   }
 
-  private payload() {
-    return {
-      subject: this.c.subject(),
-      bodyHtml: this.c.bodyHtml(),
-      channels: this.c.channels(),
-      templateId: this.c.templateId(),
-      attachments: this.c.attachments().map(({ url, ...rest }) => rest),
-    };
-  }
-
+  /** Prima salvare creează ciorna; următoarele o înlocuiesc, în loc să adune copii. */
   saveDraft(): void {
-    this.api.saveDraft(this.payload()).subscribe({
-      next: () => {
+    const id = this.c.draftId();
+    const body = this.c.payload();
+    (id ? this.api.updateDraft(id, body) : this.api.saveDraft(body)).subscribe({
+      next: saved => {
+        this.c.draftId.set(saved.id);
         this.store.loadDrafts();
         this.toast.show(`Ciornă salvată: text, ${this.c.attachments().length} imagini, canal ${this.channelsLabel()}.`);
       },

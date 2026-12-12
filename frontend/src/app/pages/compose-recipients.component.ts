@@ -516,13 +516,7 @@ export class ComposeRecipientsComponent {
     this.sending.set(true);
     this.api
       .send({
-        message: {
-          subject: this.c.subject(),
-          bodyHtml: this.c.bodyHtml(),
-          channels: this.c.channels(),
-          templateId: this.c.templateId(),
-          attachments: this.c.attachments().map(({ url, ...rest }) => rest),
-        },
+        message: this.c.payload(),
         recipientIds: this.c.selected(),
         channelOverrides: this.c.overrides(),
       })

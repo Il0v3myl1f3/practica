@@ -112,10 +112,7 @@ export class SentDetailComponent {
   resend(): void {
     const d = this.detail();
     if (!d) return;
-    this.compose.reset();
-    this.compose.subject.set(d.summary.subject);
-    this.compose.bodyHtml.set(d.bodyHtml);
-    this.compose.channels.set(d.summary.channels.length ? d.summary.channels : ['EMAIL']);
+    this.compose.loadFrom(d, null);
     this.toast.show('Mesaj încărcat pentru retrimitere.');
     this.router.navigate(['/mesaj/compune']);
   }

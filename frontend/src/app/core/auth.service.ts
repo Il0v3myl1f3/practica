@@ -1,7 +1,7 @@
-import { HttpClient, HttpInterceptorFn } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Observable, tap } from 'rxjs';
+import { Observable, catchError, tap, throwError } from 'rxjs';
 
 const TOKEN_KEY = 'notificari-mud.token';
 const LOGIN_KEY = 'notificari-mud.login';
@@ -40,14 +40,23 @@ export class AuthService {
   }
 }
 
-/** Tokenul merge pe fiecare cerere către API, nu și către alte origini. */
+/**
+ * Tokenul merge pe fiecare cerere către API, nu și către alte origini. Un 401
+ * pe o cerere cu token înseamnă token expirat: înapoi la login, nu erori la
+ * fiecare clic.
+ */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const token = auth.token();
   if (!token || !req.url.startsWith('/api/')) {
     return next(req);
   }
-  return next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }));
+  return next(req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })).pipe(
+    catchError((e: unknown) => {
+      if (e instanceof HttpErrorResponse && e.status === 401) auth.signOut();
+      return throwError(() => e);
+    }),
+  );
 };
 
 export const authGuard: CanActivateFn = () => {
