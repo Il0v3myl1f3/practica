@@ -326,7 +326,7 @@ public class RecipientAppService {
     }
 
     private Long orgId() {
-        return tenant.currentOrganization().getId();
+        return tenant.currentOrganizationId();
     }
 
     private static RecipientView toView(Recipient r) {

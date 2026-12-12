@@ -83,7 +83,7 @@ public class TemplateAppService {
     }
 
     private Long orgId() {
-        return tenant.currentOrganization().getId();
+        return tenant.currentOrganizationId();
     }
 
     private static TemplateView toView(MessageTemplate t) {

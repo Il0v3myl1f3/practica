@@ -275,7 +275,7 @@ public class MessageAppService {
     }
 
     private Long orgId() {
-        return tenant.currentOrganization().getId();
+        return tenant.currentOrganizationId();
     }
 
     private static List<Channel> parseChannels(List<String> raw) {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Regulile de unicitate pana acum erau doar in Java (find... apoi save), deci
+        doua request-uri simultane treceau amandoua de verificare. Fisierul sta in
+        folderul messaging, inclus ultimul din master.xml, pentru ca atinge tabele
+        din toate cele trei foldere.
+    -->
+
+    <!-- Un user are o singura organizatie (TenantService); opreste dubla creare la primul login. -->
+    <changeSet id="20261212100000-1" author="dev">
+        <addUniqueConstraint tableName="membership" columnNames="user_id" constraintName="ux_membership__user_id"/>
+    </changeSet>
+</databaseChangeLog>
